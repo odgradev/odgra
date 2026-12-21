@@ -9,7 +9,7 @@ const OSV = "https://api.osv.dev/v1",
 const LEVEL = { CRITICAL: 4, HIGH: 3, MODERATE: 2, MEDIUM: 2, LOW: 1 };
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function get(url, body) {
+export async function get(url, body) {
   for (let i = 0; ; i++) {
     let why;
     try {

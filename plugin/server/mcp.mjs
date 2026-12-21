@@ -175,6 +175,24 @@ const T = {
     }),
     { destructiveHint: false, openWorldHint: true },
   ],
+  runtime: [
+    "Move a project to a newer Node or Python. Tells when the version it uses loses security support, runs the project's own tests on that version and every newer supported one in separate worlds, names the newest that works, and updates the files that name the version (.nvmrc, .python-version, Dockerfile, workflows and others). Needs the laptop machine and the project in /work. Downloads official builds and looks up public package names on OSV.dev.",
+    obj({
+      check: str(
+        "Shell command that runs the project's tests, started in the folder. Exit code 0 means they pass. Without it only the support dates are given",
+      ),
+      folder: str("Folder under /work with the project, default /work"),
+      kind: {
+        type: "string",
+        enum: ["node", "python"],
+        description: "Only if the folder has both",
+      },
+      from: str("Version in use now, if no file names it, for example 18 or 3.9"),
+      to: str("Try only this version, for example 24 or 3.13"),
+      seconds: num("Time limit for one run of the check, default 120, at most 240"),
+    }),
+    { destructiveHint: false, openWorldHint: true },
+  ],
   share: [
     "Upload the current computer as an encrypted link that opens it in a browser, still running. This publishes it: call it only when the user asked for a link. It stops if it finds secrets.",
     obj({

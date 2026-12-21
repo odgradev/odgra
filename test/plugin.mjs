@@ -71,7 +71,7 @@ try {
     clientInfo: { name: "t", version: "1" },
   });
   ok("initialize", i.result.protocolVersion === "2025-06-18");
-  ok("tool list", (await rpc("tools/list", {})).result.tools.length === 14);
+  ok("tool list", (await rpc("tools/list", {})).result.tools.length === 15);
   let r = await T("put", { files: ["calc.py"] });
   ok("asks for the project folder", err(r) && r.includes("project"), r);
   r = await T("put", { files: [".env"], project: dir });

@@ -231,8 +231,9 @@ for (let n = 2; n < 20; n++)
 }
 {
   const { order, usable, climb, join, digest } = await import("../plugin/server/advisories.mjs"),
-    { readLock, readPip, editManifest, editRequirements, together } =
-      await import("../plugin/server/upgrade.mjs");
+    { together } = await import("../plugin/server/upgrade.mjs"),
+    { readLock, readPip, editManifest, editRequirements } =
+      await import("../plugin/server/packages.mjs");
   const sorted = [
     "1.0.0-rc.2",
     "1.0.0-rc.10",
@@ -351,6 +352,81 @@ for (let n = 2; n < 20; n++)
       update: ["b"],
       override: {},
     },
+  );
+}
+{
+  const { release, allows, places, move, newer } = await import("../plugin/server/versions.mjs"),
+    { loosen } = await import("../plugin/server/runtime.mjs");
+  assert.equal(release("node", "v18.17.0"), "18");
+  assert.equal(release("node", "lts/Hydrogen"), "18");
+  assert.equal(release("node", "lts/*"), null);
+  assert.equal(release("python", "3.10.4"), "3.10");
+  for (const [range, v, yes] of [
+    [">=18", "24.1.0", true],
+    [">=18 <21", "24.1.0", false],
+    [">= 18.0.0 < 25", "24.1.0", true],
+    ["^18 || ^20.3", "20.4.0", true],
+    ["^18 || ^20.3", "20.1.0", false],
+    ["18.x", "18.9.1", true],
+    ["<=20", "20.4.0", true],
+    ["~=3.9", "3.13.1", true],
+    [">=3.9,<3.12", "3.12.0", false],
+    [">=3.9,!=3.12.*", "3.12.4", false],
+    ["==3.9.*", "3.9.2", true],
+    ["18 - 20", "19.0.0", null],
+    ["*", "24.0.0", true],
+  ])
+    assert.equal(allows(range, v), yes, range + " " + v);
+  const files = {
+      ".nvmrc": "v18.17.0\n",
+      Dockerfile:
+        "FROM node:18-buster AS a\nRUN npm ci\nFROM --platform=linux/amd64 node:18.17-alpine\nFROM node:18@sha256:abc\nFROM python:3.9\n",
+      ".github/workflows/ci.yml":
+        "steps:\n  - uses: actions/setup-node@v4\n    with:\n      node-version: 18 # old\n  m:\n    node-version: [16, 18]\n",
+      "package.json": '{\n  "engines": { "npm": ">=8", "node": "18.x" }\n}\n',
+    },
+    has = async (_, t) => !t.includes("buster");
+  assert.deepEqual(
+    places("node", files).map((p) => p.release),
+    ["18", "18", "18", "18", "18", undefined, "18"],
+  );
+  const m = await move("node", files, "18", "24.2.0", has);
+  assert.equal(m.files[".nvmrc"], "v24.2.0\n");
+  assert.equal(
+    m.files.Dockerfile,
+    "FROM node:24 AS a\nRUN npm ci\nFROM --platform=linux/amd64 node:24.2-alpine\nFROM node:18@sha256:abc\nFROM python:3.9\n",
+  );
+  assert.ok(m.files[".github/workflows/ci.yml"].includes("node-version: 24 # old\n"));
+  assert.ok(m.files[".github/workflows/ci.yml"].includes("[16, 18]"));
+  assert.ok(m.files["package.json"].includes('"npm": ">=8", "node": "24.x"'));
+  assert.equal(m.notes.length, 3);
+  const p = await move(
+    "python",
+    {
+      "w/ci.yml": "      python-version: 3.9\n",
+      "pyproject.toml": '[project]\nrequires-python = ">=3.9"\n',
+      "runtime.txt": "python-3.9.18",
+    },
+    "3.9",
+    "3.10.2",
+    has,
+  );
+  assert.deepEqual(p, {
+    files: { "w/ci.yml": '      python-version: "3.10"\n', "runtime.txt": "python-3.10.2" },
+    notes: [],
+  });
+  const all = [
+    { name: "26", born: "2026-05-05", ends: "2029-04-30", lts: "2026-10-28" },
+    { name: "25", born: "2025-10-15", ends: "2026-06-01", lts: null },
+    { name: "24", born: "2025-05-06", ends: "2028-04-30", lts: "2025-10-28" },
+    { name: "20", born: "2023-04-18", ends: "2026-04-30", lts: "2023-10-24" },
+  ];
+  const on = (day) => newer("node", all, "18", day).map((x) => x.name);
+  assert.deepEqual(on("2026-12-22"), ["24", "26"]);
+  assert.deepEqual(on("2026-04-01"), ["20", "24"]);
+  assert.equal(
+    loosen("a==2.5.3 # x\nb[c]==0.4.1; python_version>'3'\nd>=1\n-r x.txt"),
+    "a>=2.5.3,<3\nb[c]>=0.4.1,<0.5; python_version>'3'\nd>=1\n-r x.txt",
   );
 }
 console.log("unit: all passed");

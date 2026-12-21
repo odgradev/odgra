@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import { NodeOdgra, load } from "./node-engine.mjs";
 import { upgrade } from "./upgrade.mjs";
+import { runtime } from "./runtime.mjs";
 const { diffFiles } = await load("diff.js"),
   S = await load("share.js"),
   arena = await load("arena.js"),
@@ -633,6 +634,13 @@ export class Session {
         "upgrade needs the laptop machine. Call machine with kind laptop, then put the project there",
       );
     return upgrade(this, a);
+  }
+  async runtime(a) {
+    if (!this.big)
+      throw Error(
+        "runtime needs the laptop machine. Call machine with kind laptop, then put the project there",
+      );
+    return runtime(this, a);
   }
 
   // ---- links and code checks ----

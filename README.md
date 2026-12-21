@@ -60,6 +60,8 @@ flowchart LR
 
 **Upgrades that are tried, not guessed.** Scanners list vulnerable packages and suggest a version. [`upgrade.mjs`](plugin/server/upgrade.mjs) goes on from there. Known holes come from [OSV.dev](https://osv.dev), versions and what they pull in from [deps.dev](https://deps.dev), and the order from [EPSS](https://www.first.org/epss/), the estimated chance of an attack within 30 days. Everything is looked up before anything is installed, because malware runs during installation. Then the smallest and the newest set of fixes are installed in two copies and judged by the project's own tests. If they fail, every fix is tried alone, which names the one that breaks the project, and the rest are put together. Releases younger than a week are used only when nothing else helps. Last, each upgraded package is deleted in a copy of its own: if the tests still pass, they never used it, and you are told so. npm and `requirements.txt` projects, on the laptop machine.
 
+**A newer Node or Python, tried first.** [`runtime.mjs`](plugin/server/runtime.mjs) reads which version a project names in `.nvmrc`, `.python-version`, Dockerfiles, workflows and similar files, and [endoflife.date](https://endoflife.date) tells when its security fixes stop. The project's tests then run on that version and on every newer supported one at the same time, each in its own copy with an official build. If old packages do not install or work on the new version, newer ones from the same major version are tried. The result is the newest version that works, the error from the ones that do not, and the version files already updated in the winning copy. New image tags are looked up on Docker Hub before they are written. Last, Node or Python is broken on purpose: if the tests still pass, they never ran it, and you are told so.
+
 **Sharing.** A computer is compressed and encrypted with AES-GCM before upload. The key is the part of the link after `#`, which browsers do not send to servers. Before that, the full memory is scanned for common key formats, and you are warned if something is found.
 
 ## Measured
@@ -102,7 +104,7 @@ codex plugin add odgra@odgra
 
 For whole projects, add the laptop machine (Windows with WSL 2, about 6 GB of disk): `npm run machine`. Remove it with `node laptop/machine.mjs remove`.
 
-The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `upgrade`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` uploads to the server in `ODGRA_URL`, `http://localhost:8787` by default.
+The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `upgrade`, `runtime`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` uploads to the server in `ODGRA_URL`, `http://localhost:8787` by default.
 
 ## Tests
 
@@ -122,6 +124,7 @@ They run the real thing: a real Linux in a real browser, and the packaged plugin
 - Crash recovery covers ordinary Python code. Generators and async functions are not resumed in place.
 - "Nothing found" is evidence, not proof.
 - `upgrade` knows only published vulnerabilities, and its verdict is as good as your tests. A Python package without a wheel may run its build script, inside a throwaway world, before it is looked up.
+- `runtime` tries long-term support releases of Node only. It mentions lists of versions in workflows and images pinned by digest, but does not change them.
 
 ## Layout
 

@@ -1,6 +1,6 @@
 ---
 name: odgra
-description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, upgrade, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, or to fix vulnerable or outdated npm and pip packages.
+description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, upgrade, runtime, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version.
 ---
 
 # Odgra: a computer that forks
@@ -36,6 +36,14 @@ Call `machine` with `laptop`, `put` with `.`, then `upgrade` with the project's 
 - For an upgrade that breaks the project, `rewind` to its world, change the code there until the check passes, then `merge` it with the winning world.
 - WARNING names packages the tests never touch. Say this to the user, or write a test for them first.
 - `keep` the winning world with the files it names in `save`. Report the holes that are left. No known hole does not mean safe.
+
+## Newer Node or Python
+
+Call `machine` with `laptop`, `put` with `.`, then `runtime` with the project's test command as `check`. Do not guess support dates from memory: call it without `check` to get them.
+
+- `keep` the winning world with the files it names in `save`. Pass on every note about files it could not change.
+- If the newest version fails, the answer names a world where it is already installed. Offer to fix the code there, or do it if the user asked for the newest version.
+- WARNING means the check never ran Node or Python. Use a check that does.
 
 ## Checking finished code
 
