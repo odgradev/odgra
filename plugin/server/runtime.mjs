@@ -1,6 +1,18 @@
 // A newer Node or Python: when does the current one lose support, and on which newer one does the project still work?
 import { Advisories, order, line } from "./advisories.mjs";
-import { npm, pip, q, tail, bench, judge, preview, malware, plain, REQ } from "./packages.mjs";
+import {
+  npm,
+  pip,
+  q,
+  tail,
+  bench,
+  judge,
+  Road,
+  preview,
+  malware,
+  plain,
+  REQ,
+} from "./packages.mjs";
 import { places, move, watched, calendar, newer, tag, release } from "./versions.mjs";
 
 const RT = "/odgra/rt",
@@ -101,7 +113,9 @@ export async function runtime(s, { check, folder = "", kind, from, to, seconds }
     others = [...new Set(firm.map((p) => p.release))].filter((r) => r !== now.name),
     head = [
       `${Name} ${now.name} ${alive ? `gets security fixes until ${now.ends}` : `has had no security fixes since ${now.ends}, ${ago(now.ends, today)}`} (endoflife.date).`,
-      named.length ? `Named in: ${named.map((p) => `${p.file} (${p.value})`).join(", ")}` : "",
+      named.length
+        ? `Named in: ${[...new Set(named.map((p) => `${p.file} (${p.value})`))].join(", ")}`
+        : "",
       others.length
         ? `The files disagree: ${Name} ${others.join(" and ")} ${others.length > 1 ? "are" : "is"} named too.`
         : "",
@@ -190,51 +204,54 @@ export async function runtime(s, { check, folder = "", kind, from, to, seconds }
     if (kind === "node") return install(c);
     return c.must(M.install, 300);
   };
+  const road = new Road();
   const attempt = async (r, { plan, renew, built } = {}) => {
     const n = s.add(shelf.id, `${Name} ${r.name}${renew ? " with newer packages" : ""}`),
       t = { r, n, ok: false, renew, plan };
     try {
-      await s.visit(shelf.id, async (w) => {
-        const c = box(w);
-        await c.must(fresh(r.name) + (built ? "; export PIP_ONLY_BINARY=:all:" : ""), 60);
-        t.version = /\d[\d.]*/.exec(
-          await c.must(kind === "node" ? "node -v" : "python3 -V", 20),
-        )[0];
-        if (r !== now) {
-          t.plan = plan ?? (await move(kind, seen.files, now.name, t.version, tag));
-          for (const [f, b] of Object.entries(t.plan.files)) await c.write(f, b);
-        }
-        if (renew) {
-          const old = kind === "python" ? await pip.files(c) : null,
-            before = kind === "node" ? readVersions(await npm.list(c)) : null;
-          await refresh(c);
-          const { list } = await M.list(c);
-          if (kind === "python") {
-            const set = Object.fromEntries(list.map((p) => [plain(p.name), p.version]));
-            t.moved = [];
-            for (const f in old) {
-              const text = old[f].replace(/[^\r\n]+/g, (l) => {
-                const m = REQ.exec(l),
-                  was = m && /^==\s*(\d[\w.]*)$/.exec(m[4].trim())?.[1],
-                  v = m && set[plain(m[2])];
-                if (!was || !v || order(v, was) === 0) return l;
-                t.moved.push(`${m[2]} ${was} -> ${v}`);
-                return l.replace(/==\s*\d[\w.]*/, "==" + v);
-              });
-              await c.write(f, text);
-            }
-          } else
-            t.moved = list
-              .filter((p) => before.get(p.at) && before.get(p.at) !== p.version)
-              .map((p) => `${p.name} ${before.get(p.at)} -> ${p.version}`);
-          if (!t.moved.length) return void (t.same = true);
-        } else await install(c);
-        if (built) await c.must("unset PIP_ONLY_BINARY", 10);
-        t.ran = true;
-        Object.assign(t, await judge(c, check, seconds));
-        n.out = t.out;
-        await s.store(n, w);
-      });
+      await s.visit(shelf.id, (w) =>
+        road.share(async () => {
+          const c = box(w);
+          await c.must(fresh(r.name) + (built ? "; export PIP_ONLY_BINARY=:all:" : ""), 60);
+          t.version = /\d[\d.]*/.exec(
+            await c.must(kind === "node" ? "node -v" : "python3 -V", 20),
+          )[0];
+          if (r !== now) {
+            t.plan = plan ?? (await move(kind, seen.files, now.name, t.version, tag));
+            for (const [f, b] of Object.entries(t.plan.files)) await c.write(f, b);
+          }
+          if (renew) {
+            const old = kind === "python" ? await pip.files(c) : null,
+              before = kind === "node" ? readVersions(await npm.list(c)) : null;
+            await refresh(c);
+            const { list } = await M.list(c);
+            if (kind === "python") {
+              const set = Object.fromEntries(list.map((p) => [plain(p.name), p.version]));
+              t.moved = [];
+              for (const f in old) {
+                const text = old[f].replace(/[^\r\n]+/g, (l) => {
+                  const m = REQ.exec(l),
+                    was = m && /^==\s*(\d[\w.]*)$/.exec(m[4].trim())?.[1],
+                    v = m && set[plain(m[2])];
+                  if (!was || !v || order(v, was) === 0) return l;
+                  t.moved.push(`${m[2]} ${was} -> ${v}`);
+                  return l.replace(/==\s*\d[\w.]*/, "==" + v);
+                });
+                await c.write(f, text);
+              }
+            } else
+              t.moved = list
+                .filter((p) => before.get(p.at) && before.get(p.at) !== p.version)
+                .map((p) => `${p.name} ${before.get(p.at)} -> ${p.version}`);
+            if (!t.moved.length) return void (t.same = true);
+          } else await install(c);
+          if (built) await c.must("unset PIP_ONLY_BINARY", 10);
+          t.ran = true;
+          Object.assign(t, await judge(c, check, seconds, { road, left }));
+          n.out = t.out;
+          await s.store(n, w);
+        }),
+      );
     } catch (e) {
       t.net = !!e.net;
       t.out = "the packages could not be installed: " + e.message;

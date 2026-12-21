@@ -105,7 +105,19 @@ export class LaptopOdgra {
         },
         // Unpacks a tar stream into /work.
         unpack: async (stream) => {
-          for await (const c of stream) await this.ask("feed", { w, data: c.toString("base64") });
+          // Every message waits for its answer, so small pieces are collected first.
+          let some = [],
+            size = 0;
+          const send = async () => {
+            if (size) await this.ask("feed", { w, data: Buffer.concat(some).toString("base64") });
+            some = [];
+            size = 0;
+          };
+          for await (const c of stream) {
+            some.push(c);
+            if ((size += c.length) >= 1 << 20) await send();
+          }
+          await send();
           await this.ask("feed", { w });
         },
         kill: () => {

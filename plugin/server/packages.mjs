@@ -80,7 +80,8 @@ export const npm = {
   async list(c) {
     return readLock(await c.read("package-lock.json"), await c.read("package.json"));
   },
-  install: "[ -d node_modules ] || npm ci --no-audit --no-fund",
+  // A broken download leaves half a folder behind, which must not pass for a finished one.
+  install: "[ -d node_modules ] || npm ci --no-audit --no-fund || { rm -rf node_modules; false; }",
   async apply(c, change, dry) {
     const flags = `--no-audit --no-fund${dry ? " --package-lock-only --ignore-scripts" : ""}`,
       old = await c.read("package.json"),
@@ -234,12 +235,66 @@ export const bench = (s, home, left) => (w) => {
   };
   return c;
 };
-// One failure may be bad luck, so a failing check runs twice.
-export async function judge(c, check, seconds) {
+// Many worlds share the road at once, or one has it alone. First come, first served.
+export class Road {
+  busy = 0;
+  taken = false;
+  line = [];
+  next() {
+    while (this.line.length) {
+      const { alone, go } = this.line[0];
+      if (this.taken || (alone && this.busy)) return;
+      this.line.shift();
+      if (alone) this.taken = true;
+      else this.busy++;
+      go();
+    }
+  }
+  enter(alone = false) {
+    return new Promise((go) => {
+      this.line.push({ alone, go });
+      this.next();
+    });
+  }
+  leave(alone = false) {
+    if (alone) this.taken = false;
+    else this.busy--;
+    this.next();
+  }
+  async share(f) {
+    await this.enter();
+    try {
+      return await f();
+    } finally {
+      this.leave();
+    }
+  }
+  // For one that already shares the road: the others finish first, then f runs with nothing beside it.
+  async alone(f) {
+    this.leave();
+    await this.enter(true);
+    try {
+      return await f();
+    } finally {
+      this.leave(true);
+      await this.enter();
+    }
+  }
+}
+// A busy computer makes good tests fail, so a failing check runs again with nothing beside it. If it is
+// also much slower than `normal` ms, something outside slows it down, and it gets one more chance.
+export async function judge(c, check, seconds, { road, normal, left = () => 999 } = {}) {
   let r = await c.run(check, seconds);
   if (r.late) return { ok: false, out: `${tail(r.out)}\nthe check was stopped after ${seconds} s` };
   if (!r.code) return { ok: true, out: r.out, ms: r.ms };
-  r = await c.run(check, seconds);
+  const again = async () => {
+    r = await c.run(check, seconds);
+    if (r.code && !r.late && normal && r.ms > 4 * normal + 3000 && left() > 90) {
+      await new Promise((ok) => setTimeout(ok, 3000));
+      r = await c.run(check, seconds);
+    }
+  };
+  await (road && left() > 90 ? road.alone(again) : again());
   return r.code ? { ok: false, out: tail(r.out, 1200) } : { ok: true, shaky: true, out: r.out };
 }
 // The packages that an install would bring, before any of them is installed.

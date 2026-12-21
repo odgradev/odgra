@@ -1,6 +1,6 @@
 // Vulnerable packages: find them, try the fixes in separate worlds, and let the project's own tests decide.
 import { Advisories, order, line, each } from "./advisories.mjs";
-import { npm, pip, q, SAFE, tail, bench, judge, preview, malware } from "./packages.mjs";
+import { npm, pip, q, SAFE, tail, bench, judge, Road, preview, malware } from "./packages.mjs";
 
 // ---- the plan ----
 export const together = (changes) => {
@@ -64,7 +64,20 @@ export async function upgrade(s, { check, folder = "", kind, packages, seconds }
   const start = s.at,
     has = await s.visit(start, async (w) => {
       const c = box(w);
-      return { npm: !!(await c.read("package.json")), pip: !!(await c.read("requirements.txt")) };
+      const r = await c.run(
+        "find . -mindepth 2 -maxdepth 4 \\( -name node_modules -o -name '.*' -o -name venv \\) -prune -o \\( -name package-lock.json -o -name requirements.txt \\) -printf '%h\\n' | sort -u | head -20",
+        20,
+      );
+      return {
+        npm: !!(await c.read("package.json")),
+        pip: !!(await c.read("requirements.txt")),
+        more: r.code
+          ? []
+          : r.out
+              .split("\n")
+              .filter(Boolean)
+              .map((d) => `${home}/${d.slice(2)}`),
+      };
     });
   if (!kind && has.npm && has.pip)
     throw Error("this folder has both package.json and requirements.txt. Say which in `kind`");
@@ -107,11 +120,15 @@ export async function upgrade(s, { check, folder = "", kind, packages, seconds }
     hidden = now.hidden
       ? ` ${now.hidden} package${now.hidden > 1 ? "s" : ""} from private sources, git or folders ${now.hidden > 1 ? "were" : "was"} not looked up.`
       : "";
+  const count = `${now.list.length} ${kind === "npm" ? "packages in package-lock.json" : "installed packages"}`,
+    more = has.more.length
+      ? ` Not looked at, because they have packages of their own: ${has.more.join(", ")}. Call upgrade with each as folder.`
+      : "";
   if (!items.length)
-    return `No known vulnerabilities in ${now.list.length} installed packages (OSV.dev).${hidden} You are in world ${s.at}.`;
+    return `No known vulnerabilities in ${count} (OSV.dev).${hidden}${more} You are in world ${s.at}.`;
   const row = (g) =>
       `${g.name} ${g.versions.join(", ")}${g.direct ? "" : ` (inside ${g.via.slice(0, 3).join(", ") || "another package"})`}${g.dev && kind === "npm" ? " [development only]" : ""}: ${LEVELS[g.level]}, ${g.holes.length} known hole${g.holes.length > 1 ? "s" : ""}${g.odds === null ? "" : `, ${g.odds < 0.001 ? "under 0.1" : (g.odds * 100).toFixed(1)}% chance of attacks within 30 days`}\n  ${[...g.holes].sort(urgent)[0].title} (${[...g.holes].sort(urgent)[0].ids[0]})`,
-    table = `${total} known hole${total > 1 ? "s" : ""} in ${items.length} of ${now.list.length} installed packages, most urgent first:\n\n${items.slice(0, 25).map(row).join("\n")}${items.length > 25 ? `\nand ${items.length - 25} more` : ""}${hidden ? "\n" + hidden.trim() : ""}`;
+    table = `${total} known hole${total > 1 ? "s" : ""} in ${items.length} of ${count}, most urgent first:\n\n${items.slice(0, 25).map(row).join("\n")}${items.length > 25 ? `\nand ${items.length - 25} more` : ""}${hidden || more ? "\n" + (hidden + more).trim() : ""}`;
   if (packages?.length) items = items.filter((g) => packages.includes(g.name));
   if (!items.length) return `${table}\n\nNone of the packages you named has a known hole.`;
   if (!check)
@@ -163,23 +180,26 @@ export async function upgrade(s, { check, folder = "", kind, packages, seconds }
 
   // ---- worlds ----
   let made = 0;
+  const road = new Road();
   const attempt = async (from, change, label) => {
       made++;
       const n = s.add(from.id, label.slice(0, 80)),
         t = { n, change, ok: false, left: Infinity };
       try {
-        await s.visit(from.id, async (w) => {
-          const c = box(w);
-          await M.apply(c, change);
-          const r = await survey(w);
-          Object.assign(
-            t,
-            { bad: r.bad, list: r.list, left: weigh(r.bad) },
-            await judge(c, check, seconds),
-          );
-          n.out = t.out;
-          await s.store(n, w);
-        });
+        await s.visit(from.id, (w) =>
+          road.share(async () => {
+            const c = box(w);
+            await M.apply(c, change);
+            const r = await survey(w);
+            Object.assign(
+              t,
+              { bad: r.bad, list: r.list, left: weigh(r.bad) },
+              await judge(c, check, seconds, { road, normal: now.check.ms, left }),
+            );
+            n.out = t.out;
+            await s.store(n, w);
+          }),
+        );
       } catch (e) {
         t.net = !!e.net;
         t.out = "could not be installed: " + e.message;

@@ -429,4 +429,39 @@ for (let n = 2; n < 20; n++)
     "a>=2.5.3,<3\nb[c]>=0.4.1,<0.5; python_version>'3'\nd>=1\n-r x.txt",
   );
 }
+{
+  // A failing check is repeated alone, and only after everything beside it has finished.
+  const { Road, judge } = await import("../plugin/server/packages.mjs"),
+    road = new Road(),
+    log = [];
+  let busy = 0;
+  const world = (name, fails, ms) => ({
+    async run() {
+      busy++;
+      log.push(name + busy);
+      await new Promise((r) => setTimeout(r, 15));
+      busy--;
+      return { code: fails-- > 0 ? 1 : 0, out: name, ms };
+    },
+  });
+  const go = (c, o) => road.share(() => judge(c, "", 9, { road, ...o }));
+  const r = await Promise.all([
+    go(world("a", 1)),
+    go(world("b", 0)),
+    go(world("c", 2)),
+    go(world("d", 0)),
+  ]);
+  assert.deepEqual(
+    r.map((x) => [x.ok, !!x.shaky]),
+    [
+      [true, true],
+      [true, false],
+      [false, false],
+      [true, false],
+    ],
+  );
+  assert.deepEqual(log, ["a1", "b2", "c3", "d4", "a1", "c1"]);
+  assert.equal((await go(world("e", 2, 10000), { normal: 200 })).ok, true);
+  assert.equal((await go(world("f", 2, 300), { normal: 200 })).ok, false);
+}
 console.log("unit: all passed");
