@@ -88,10 +88,40 @@ export async function host({ files, test, main, title, isPublic = false }) {
       q.push(m);
       flush();
     },
-    propose: (b) =>
-      api(`/runs/${id}/ideas`, { method: "POST", token, body: JSON.stringify(b) }).then((r) =>
-        Object.assign(r.proposals, { model: r.model, provider: r.provider }),
-      ),
+    // Resolves to all proposals. each(proposal) gets them one by one while the model is still writing.
+    async propose(b, each = () => {}) {
+      const r = await fetch(`/api/runs/${id}/ideas`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ ...b, stream: true }),
+      });
+      const fail = (o, status) => {
+        throw Object.assign(Error(o.error || "request failed"), { status });
+      };
+      if (!r.ok) fail(await r.json().catch(() => ({})), r.status);
+      const got = new Map(),
+        add = (p) => {
+          const k = JSON.stringify(p.files);
+          if (got.has(k)) return;
+          got.set(k, p);
+          each(p);
+        };
+      let rest = "",
+        end;
+      for await (const c of r.body.pipeThrough(new TextDecoderStream())) {
+        const lines = (rest + c).split("\n");
+        rest = lines.pop();
+        for (const l of lines) {
+          const o = JSON.parse(l);
+          if (o.idea) add(o.idea);
+          else if (o.end) end = o.end;
+          else if (!got.size) fail(o, o.status);
+        }
+      }
+      if (!end && !got.size) fail({ error: "the connection was lost" }, 502);
+      for (const p of end?.proposals || []) add(p);
+      return Object.assign([...got.values()], { model: end?.model, provider: end?.provider });
+    },
     remove: () => {
       closed = true;
       ws.close();

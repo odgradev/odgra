@@ -8,6 +8,8 @@ leave on /odgra/out, and every test runs in its own forked process.
 import os, sys, io, time, json, runpy, traceback, linecache, tokenize, ast, re, select, signal, resource, types, inspect
 import collections, itertools, functools, math, random, heapq, bisect, datetime, string, dataclasses, typing, statistics, operator, copy, unittest
 
+from odgra_storm import storm
+
 B = "/odgra/"
 sys.dont_write_bytecode = True
 sys.path.insert(0, "/work")
@@ -770,6 +772,10 @@ def screen(w, req):
             f.write(b)
 
 
+def weather(w, req):
+    os.write(w, json.dumps({"storm": storm(req)}).encode() + b"\n")
+
+
 def serve():
     """Answer one request, bounded in time and memory."""
     with open(B + "req") as f:
@@ -789,6 +795,8 @@ def serve():
                 if "batch" in req
                 else arena
                 if "calls" in req
+                else weather
+                if "storm" in req
                 else duel
                 if "variants" in req
                 else collect

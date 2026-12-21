@@ -18,7 +18,7 @@
     "setup": "npm run image && npm run vm && npm run plugin",
     "dev": "wrangler dev --port 8787",
     "format": "prettier --write .",
-    "test": "node test/unit.mjs && node test/engine.mjs && node test/fork.mjs && node test/life.mjs && node test/typing.mjs && node test/check.mjs && node test/check.mjs --second",
+    "test": "node test/unit.mjs && node test/engine.mjs && node test/fork.mjs && node test/life.mjs && node test/typing.mjs && node test/check.mjs && node test/check.mjs --second && node test/storm.mjs",
     "test:server": "node test/server.mjs",
     "test:live": "node test/link.mjs && node test/plugin.mjs"
   },

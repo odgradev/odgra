@@ -1,4 +1,5 @@
-import { parse, prompt, ideas } from "../server/ideas.js";
+import { parse, live, prompt, ideas } from "../server/ideas.js";
+import { blame } from "../public/engine/blame.js";
 import { mutants, suspects } from "../public/engine/mutate.js";
 import { lines } from "../public/engine/diff.js";
 import assert from "node:assert/strict";
@@ -95,4 +96,72 @@ await assert.rejects(
   ideas({ ANTHROPIC_API_KEY: "x" }, q, cf, { left: () => false, add() {} }),
   /budget/,
 );
+
+// ---- proposals arrive while the model is still writing
+{
+  const two = P([ed("x + 1", "x"), ed("x + 1", "x - 1"), ed("not there", "y")]),
+    whole = parse(two, q.files, 8).proposals;
+  for (const size of [1, 7, 10000]) {
+    const got = [],
+      feed = live({ files: q.files, n: 8 }, (p) => got.push(p));
+    feed(null);
+    feed('{"proposals":[{"title":"cut of');
+    feed(null); // the model started over
+    for (let i = 0; i < two.length; i += size) feed(two.slice(i, i + size));
+    assert.deepEqual(got, whole);
+  }
+  const events = [
+      {
+        type: "message_start",
+        message: {
+          type: "message",
+          role: "assistant",
+          model: "claude-opus-5-5",
+          content: [],
+          stop_reason: null,
+          usage: { input_tokens: 1000, output_tokens: 1 },
+        },
+      },
+      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+      ...two.match(/[^]{1,9}/g).map((text) => ({
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "text_delta", text },
+      })),
+      { type: "content_block_stop", index: 0 },
+      { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1000 } },
+      { type: "message_stop" },
+    ],
+    sse = async () =>
+      new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    got = [];
+  let cost = 0;
+  const r = await ideas(
+    { ANTHROPIC_API_KEY: "x" },
+    q,
+    sse,
+    { left: () => true, add: (x) => (cost += x) },
+    (p) => got.push(p),
+  );
+  assert.deepEqual(got, r.proposals);
+  assert.equal(cost, 0.024);
+}
+// ---- who broke it: every length, every culprit, every width
+for (let n = 2; n < 20; n++)
+  for (let culprit = 1; culprit < n; culprit++)
+    for (const width of [1, 2, 4]) {
+      const r = await blame([...Array(n).keys()], async (i) => i < culprit, width);
+      assert.deepEqual([r.good, r.bad, r.between], [culprit - 1, culprit, []]);
+      if (width === 1) assert(r.tested <= 3 + Math.ceil(Math.log2(n)));
+    }
+{
+  const run = (s, w = 2) => blame([...s], async (c) => ({ o: true, x: false, "?": null })[c], w);
+  assert.deepEqual((await run("oo??xx")).between, ["?", "?"]);
+  assert.equal((await run("xxoxx")).good, "o");
+  assert.match((await run("ooo")).reason, /passes now/);
+  assert.match((await run("xxx")).reason, /every earlier/);
+  assert.match((await run("x")).reason, /no earlier/);
+}
 console.log("unit: all passed");

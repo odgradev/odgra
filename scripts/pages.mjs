@@ -7,6 +7,7 @@ const TOOLS = [
   ["/alive", "Keep it running"],
   ["/check", "Check code"],
   ["/fix", "Fix a bug"],
+  ["/storm", "Worst day"],
 ];
 const frame = ({ path, title, description, body, head = "", script }) => `<!doctype html>
 <html lang="en">
@@ -112,6 +113,23 @@ const pages = {
           <div id="ask"></div><div id="info"></div><div id="tty"></div></section>`,
     }),
     script: "/fix.js",
+  }),
+  "storm.html": frame({
+    path: "/storm",
+    title: "Worst day | Odgra",
+    description:
+      "Run a program with a full disk, a sudden power cut, a missing file, 29 February and the year 2038.",
+    body: tool({
+      heading: "Run it on its worst day",
+      text: "Power cut, full disk, missing file, 29 February, the year 2038. Eight copies of the computer each go wrong in one way, and you see which ones lose data.",
+      bar: `<select id="ex" aria-label="Example"></select><button class="go" id="run">Start the worst day</button>`,
+      work: `<section>
+          <label for="command">Command</label><input id="command" class="url" autocomplete="off" spellcheck="false" />
+          <div id="files"></div>
+        </section>
+        <section><h2>Eight bad days</h2><div id="sum"></div><div id="days"></div></section>`,
+    }),
+    script: "/storm.js",
   }),
   "404.html": frame({
     path: "",

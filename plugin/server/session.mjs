@@ -5,7 +5,9 @@ import os from "node:os";
 import { NodeOdgra, load } from "./node-engine.mjs";
 const { diffFiles } = await load("diff.js"),
   S = await load("share.js"),
-  arena = await load("arena.js");
+  arena = await load("arena.js"),
+  weather = await load("storm.js"),
+  { blame } = await load("blame.js");
 const WRAP = `cd "$(cat /odgra/cwd 2>/dev/null || echo /work)" 2>/dev/null || cd /work
 [ -f /odgra/env ] && . /odgra/env
 trap 'c=$?; pwd > /odgra/cwd; export -p > /odgra/env; exit $c' EXIT
@@ -33,6 +35,8 @@ export class Session {
     this.at = null;
     this.seen = new Map();
     this.root = null;
+    this.log = [];
+    this.guess = null;
   }
   async ready() {
     if (this.nodes.length) return;
@@ -54,7 +58,9 @@ export class Session {
     return n;
   }
   async store(n, w) {
-    const s = await w.call("save");
+    this.hold(n, await w.call("save"));
+  }
+  hold(n, s) {
     n.snap = s.snap;
     n.bytes = s.bytes;
     let sum = this.nodes.reduce((a, x) => a + (x.snap ? x.bytes : 0), 0);
@@ -185,12 +191,87 @@ export class Session {
     if (!names.length) throw Error("nothing to copy. " + skipped.join("; "));
     const { n } = await this.step(`copy ${names.length} files in`, (w) => this.write(w, F));
     for (const f of names) this.seen.set(root + "|" + f, F[f]);
+    this.note("put");
     return `World ${n.id}: copied to /work: ${names.join(", ")}${skipped.length ? `\nSkipped: ${skipped.join("; ")}` : ""}`;
   }
+  // ---- running ahead ----
+  // Agents repeat themselves: change a file, run the tests, change a file, run the tests. After each step
+  // the likely next command already runs in a spare copy. If the guess is right that copy becomes the
+  // current world, because it started from the same moment. If not, it is thrown away.
+  next() {
+    const L = this.log,
+      last = L.at(-1);
+    for (let i = L.length - 2; i >= 0; i--)
+      if (L[i].key === last.key && L[i + 1].command) return L[i + 1];
+    return last.command ? null : L.findLast((x) => x.command);
+  }
+  note(key, x = {}) {
+    this.log.push({ key, ...x });
+    if (this.log.length > 200) this.log.shift();
+    const g = process.env.ODGRA_GUESS === "0" ? null : this.next();
+    if (
+      !g ||
+      g.ms > 30000 ||
+      this.og.live ||
+      this.og.maxLive < 2 ||
+      os.freemem() < 2 ** 31 ||
+      !this.node(this.at).snap
+    )
+      return;
+    const guess = { at: this.at, command: g.command, seconds: g.seconds, from: performance.now() };
+    guess.done = (async () => {
+      const free = await this.og.slot();
+      try {
+        const w = await this.og.fork(this.node(guess.at).snap);
+        guess.w = w;
+        if (guess.off) throw Error("not needed");
+        const r = await this.exec(w, g.command, g.seconds);
+        if (r.late) throw Error("too slow");
+        const s = await w.call("save");
+        return { w, r, s };
+      } catch {
+        guess.w?.kill();
+        return null;
+      } finally {
+        free();
+      }
+    })();
+    this.guess = guess;
+  }
+  forget() {
+    if (!this.guess) return;
+    this.guess.off = true;
+    this.guess.w?.kill();
+    this.guess = null;
+  }
+  async ahead(command, seconds) {
+    const g = this.guess;
+    if (g?.at !== this.at || g?.command !== command || g.seconds !== seconds) return null;
+    this.guess = null;
+    const t = performance.now(),
+      got = await g.done;
+    if (!got) return null;
+    const n = this.add(this.at, command.split("\n")[0].slice(0, 80));
+    Object.assign(n, { code: got.r.code, out: got.r.out });
+    this.w?.kill();
+    this.w = got.w;
+    this.at = n.id;
+    this.hold(n, got.s);
+    return { n, r: got.r, waited: Math.round(performance.now() - t) };
+  }
   async run({ command, seconds }) {
+    await this.ready();
+    const early = await this.ahead(command, seconds);
+    if (early) {
+      const { n, r, waited } = early;
+      this.note("run:" + command, { command, seconds, ms: r.ms });
+      return `World ${n.id} (exit ${r.code}, ${r.ms} ms, ran ahead, you waited ${waited} ms)\n${r.out || "(no output)"}`;
+    }
+    this.forget();
     const { n, r } = await this.step(command.split("\n")[0].slice(0, 80), (w) =>
       this.exec(w, command, seconds),
     );
+    this.note("run:" + command, { command, seconds, ms: r.ms });
     return `World ${n.id} (exit ${r.code}, ${r.ms} ms)\n${r.out || "(no output)"}`;
   }
   async fork({ tries, check, seconds }) {
@@ -355,6 +436,36 @@ export class Session {
       this.seen.set(root + "|" + f, got[f]);
     }
     return `You are now in world ${world}. Written to the project: ${todo.map((x) => x[0]).join(", ")}`;
+  }
+
+  // ---- the worst day, and who broke it ----
+  async storm({ command, seconds }) {
+    await this.live();
+    const from = this.node(this.at);
+    return weather.report(await weather.storm(this.og, { from: from.snap, command, seconds }));
+  }
+  async blame({ check, seconds }) {
+    await this.ready();
+    const steps = [];
+    for (let n = this.nodes[this.at]; n; n = this.nodes[n.parent]) if (n.snap) steps.unshift(n);
+    const test = async (n) => {
+      const free = await this.og.slot();
+      let w;
+      try {
+        w = await this.og.fork(n.snap);
+        const r = await this.exec(w, check, seconds);
+        return r.late ? null : r.code === 0;
+      } finally {
+        w?.kill();
+        free();
+      }
+    };
+    const r = await blame(steps, test, Math.max(1, Math.min(4, this.og.maxLive)));
+    if (!r.bad) return `No culprit found: ${r.reason}.`;
+    const gap = r.between.length
+      ? ` The check could not run in between, so ${r.between.map((n) => n.id).join(", ")} are suspects too.`
+      : "";
+    return `World ${r.bad.id} "${r.bad.label}" broke it. The check passes in world ${r.good.id} and fails from ${r.bad.id} on.${gap} Tested ${r.tested} of ${steps.length} worlds.\n\n${await this.compare({ a: r.good.id, b: r.bad.id })}\n\nYou are still in world ${this.at}. Use rewind with world ${r.good.id} to go back to before it broke.`;
   }
 
   // ---- links and code checks ----

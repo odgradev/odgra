@@ -123,7 +123,8 @@ export class Odgra {
 
 const score = (r) => r.tests.filter((t) => t.ok).length;
 export class Run extends EventTarget {
-  // propose({ node, files, test, tests, suspects, tried, n, instruction }) -> [{ title, why, files }]
+  // propose({ node, files, test, tests, suspects, tried, n, instruction }, each) -> [{ title, why, files }]
+  // It may call each(proposal) early. Those are tested while the others are still being written.
   constructor(og, { files, test, propose, snapBudget = 384 << 20 }) {
     super();
     Object.assign(this, { og, test, propose, snapBudget });
@@ -333,14 +334,14 @@ export class Run extends EventTarget {
     await Promise.all(ns.map((n) => this.live(parent, n)));
     return ns;
   }
-  async ideas(node, n, instruction) {
+  async ideas(node, n, instruction, each) {
     if (!this.propose) return [];
     const tried = [...this.nodes.values()]
       .filter((x) => x.parent === node.id)
       .map((x) => ({ title: x.title, passed: x.passed, total: x.total, diff: x.diff }));
     this.emit("think", { node: node.id });
     this.stats.ai++;
-    const r = await this.propose({
+    const ask = {
       node: node.id,
       files: node.files,
       test: this.test,
@@ -349,6 +350,11 @@ export class Run extends EventTarget {
       tried,
       n,
       instruction,
+    };
+    let early = 0;
+    const r = await this.propose(ask, (p) => {
+      this.emit("idea", { node: node.id, n: ++early, title: p.title });
+      each({ ...p, source: "ai" });
     });
     this.emit("ideas", { node: node.id, count: r.length, model: r.model });
     return r.map((p) => ({ ...p, source: "ai", model: r.model }));
@@ -446,12 +452,20 @@ export class Run extends EventTarget {
         }
         if (mode !== "mutation" && !this.stopped && this.propose) {
           try {
-            const ps = await this.ideas(
-              p,
-              Math.max(2, Math.ceil(width / front.length)),
-              d ? undefined : instruction,
-            );
-            const ns = await this.grow(p, ps),
+            const going = [];
+            let ps = [];
+            try {
+              ps = await this.ideas(
+                p,
+                Math.max(2, Math.ceil(width / front.length)),
+                d ? undefined : instruction,
+                (x) => going.push(this.grow(p, [x])),
+              );
+            } catch (e) {
+              if (!going.length) throw e;
+            }
+            if (!going.length) going.push(this.grow(p, ps));
+            const ns = (await Promise.all(going)).flat(),
               r = await this.pick(ns, p, beam);
             if (r.win) {
               win = r.win;

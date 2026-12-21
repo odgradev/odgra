@@ -1,3 +1,4 @@
+import { blame } from "./blame.js";
 // A computer with undo: every command is a step with a checkpoint, and typing after going back starts a branch.
 export class Computer extends EventTarget {
   constructor(og, { budget = 384 << 20 } = {}) {
@@ -123,6 +124,38 @@ export class Computer extends EventTarget {
   undo() {
     const p = this.step()?.parent;
     return p === null || p === undefined ? Promise.resolve(0) : this.go(p);
+  }
+  // Which command broke it? Runs a check in copies of earlier steps. The computer itself is not touched.
+  blame(cmd) {
+    return this.lock(async () => {
+      await this.keep();
+      const steps = [];
+      for (let s = this.step(); s; s = this.step(s.parent)) if (s.snap) steps.unshift(s);
+      const test = async (s) => {
+        const free = await this.og.slot();
+        let w;
+        try {
+          w = await this.og.fork(s.snap, s.tty);
+          // If a program owns the terminal there is no shell to ask.
+          if (s.tty)
+            try {
+              await w.call("sh", { cmd: "stty -echo; PS1=", ms: 5000 });
+            } catch {
+              return null;
+            }
+          return (
+            (await w.call("sh", { cmd: `(${cmd}\n) </dev/null >/dev/null 2>&1`, ms: 60000 }))
+              .code === 0
+          );
+        } catch {
+          return null;
+        } finally {
+          w?.kill();
+          free();
+        }
+      };
+      return blame(steps, test, Math.max(1, Math.min(4, this.og.maxLive - 1)));
+    });
   }
   // The machine as it is right now, ready to become a link.
   freeze() {

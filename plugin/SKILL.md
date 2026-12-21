@@ -1,6 +1,6 @@
 ---
 name: odgra
-description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, keep, check, share). Use when two or more fixes are plausible, before a destructive or uncertain command, or after writing Python functions whose correctness matters.
+description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, keep, check, storm, blame, share). Use when two or more fixes are plausible, before a destructive or uncertain command, or after writing Python functions whose correctness matters.
 ---
 
 # Odgra: a computer that forks
@@ -18,7 +18,11 @@ If the work needs packages, network or another language, do not use Odgra. Say s
 
 ## Risky command
 
-`run` it in Odgra first. If it breaks something, `rewind` brings back files, processes and memory.
+`run` it in Odgra first. If it breaks something, `rewind` brings back files, processes and memory. If it worked earlier and you do not know which step broke it, call `blame` with a check command.
+
+## Scripts that write files
+
+Before you call a script done that saves data, copies files or handles dates, `put` it with small sample data and call `storm` with its command. Fix every PROBLEM. For `changed`, decide from the task whether the program should have refused, and ask the user if the task does not say.
 
 ## Checking finished code
 

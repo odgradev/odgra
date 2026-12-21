@@ -17,12 +17,13 @@ check(abs(total - 3300.25) < 0.001, f"total is {total}")
 
 ## What you can do with it
 
-| Page        | What happens                                                                                                                                                          |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/computer` | A terminal where every command is a step. Going back restores files, running programs and memory, so a live Python session gets its old variables back.               |
-| `/alive`    | A Python program crashes. The machine freezes at the error, repairs compete in copies of that moment, and the program continues without starting over.                |
-| `/check`    | Python code races three versions written from the task alone. You get the exact input on which they disagree.                                                         |
-| `/fix`      | Many repairs for a failing test run at once, each in its own machine. If two pass every test but behave differently, Odgra finds an input that shows it and asks you. |
+| Page        | What happens                                                                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/computer` | A terminal where every command is a step. Going back restores files, running programs and memory, so a live Python session gets its old variables back.                        |
+| `/alive`    | A Python program crashes. The machine freezes at the error, repairs compete in copies of that moment, and the program continues without starting over.                         |
+| `/check`    | Python code races three versions written from the task alone. You get the exact input on which they disagree.                                                                  |
+| `/storm`    | A program runs on its worst day: killed after each file change, full disk, missing or cut file, 29 February, after 2038. You see which days lose data or report false success. |
+| `/fix`      | Many repairs for a failing test run at once, each in its own machine. If two pass every test but behave differently, Odgra finds an input that shows it and asks you.          |
 
 Any computer, or any crash, can be shared as a link that opens it still running.
 
@@ -46,6 +47,12 @@ flowchart LR
 **Continuing after a crash.** [`life.py`](guest/life.py) rewrites the program's syntax tree so that every function call and loop iteration is a numbered unit. When one raises, the program is held there with its whole stack alive. For each proposed repair Odgra works out the smallest unit it touches. If only local variables can have changed since that unit began, the new code is swapped into the live program and the unit is retried in place. Otherwise the machine rewinds to an earlier checkpoint and replays to just before the failure, so that no row is counted twice. Repairs that change answers the program already gave rank below those that don't, and a repair that weakens a `check()` is refused.
 
 **Checking code without tests.** The rivals see the task and the function signatures, never the code. [`runner.py`](guest/runner.py) learns the shape of the example inputs, derives a few hundred more, and runs every version on all of them. It reports wrong answers, crashes, hangs, modified arguments, answers that depend on earlier calls, and code that is far slower than its rivals. Where the rivals disagree with each other, the task itself is unclear, and it says so instead of guessing.
+
+**The worst day.** [`odgra_storm.py`](guest/odgra_storm.py) runs a command under `ptrace` with a seccomp filter that stops only at system calls that change files. The changes are numbered on a quiet run, so "killed halfway" is not a random moment: the program is stopped right after change 1, 2, 3 and so on, then started again, and the files are compared with the quiet run. A full disk is the same trick, with the call replaced by an error. Long programs are sampled rather than stopped at every change.
+
+**Finding the culprit.** Every step has a real checkpoint, so `blame` replays nothing. It runs a check in copies of earlier moments and halves the range until one step is left.
+
+**Running ahead.** Agents repeat themselves: change a file, run the tests, change a file, run the tests. After each step the plugin starts the likely next command in a spare copy. If the agent then asks for exactly that, the copy becomes the current computer. If not, it is dropped. Set `ODGRA_GUESS=0` to turn it off.
 
 **Sharing.** A computer is compressed and encrypted with AES-GCM before upload. The key is the part of the link after `#`, which browsers do not send to servers. Before that, the full memory is scanned for common key formats, and you are warned if something is found.
 
@@ -87,12 +94,12 @@ codex plugin marketplace add ./build/plugin
 codex plugin add odgra@odgra
 ```
 
-The agent gets `put`, `run`, `fork`, `rewind`, `compare`, `keep`, `check`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` uploads to the server in `ODGRA_URL`, `http://localhost:8787` by default.
+The agent gets `put`, `run`, `fork`, `rewind`, `compare`, `keep`, `check`, `storm`, `blame`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` uploads to the server in `ODGRA_URL`, `http://localhost:8787` by default.
 
 ## Tests
 
 ```sh
-npm test              # engine, fork, crash recovery, typing, code checker
+npm test              # engine, fork, crash recovery, typing, code checker, worst day
 npm run test:server   # starts its own server
 npm run test:live     # links and plugin, needs `npm run dev` in another terminal
 ```
@@ -109,7 +116,7 @@ They run the real thing: a real Linux in a real browser, and the packaged plugin
 ## Layout
 
 ```
-guest/     Python that runs inside the machine: test runner, crash recovery, pick and check
+guest/     Python that runs inside the machine: test runner, crash recovery, worst day, pick and check
 public/    the site; public/engine is the engine, shared by browser and Node
 server/    Cloudflare Worker: runs, live viewing, encrypted links, model calls
 plugin/    MCP server and skill for coding agents

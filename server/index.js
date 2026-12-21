@@ -51,7 +51,7 @@ export const okFiles = (o, max) =>
 const bearer = (r) => (r.headers.get("Authorization") || "").replace(/^Bearer /, "");
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const u = new URL(req.url),
       p = u.pathname.split("/").filter(Boolean);
     if (p[0] !== "api") return env.ASSETS.fetch(req);
@@ -198,26 +198,40 @@ export default {
           !(await hub.spend("ai", +env.AI_PER_DAY))
         )
           return oops(429, "daily AI limit reached");
-        return json(
-          await ideas(
-            env,
-            {
-              files: b.files,
-              test: okFiles(b.test, 1) ? b.test : await room.tests(),
-              tests: b.tests,
-              crash,
-              main: String(b.main || ""),
-              suspects: (Array.isArray(b.suspects) ? b.suspects : [])
-                .slice(0, 12)
-                .filter((s) => typeof s?.score === "number"),
-              tried: Array.isArray(b.tried) ? b.tried.slice(0, 16) : [],
-              instruction: typeof b.instruction === "string" ? b.instruction : "",
-              n,
-            },
-            undefined,
-            { left: () => hub.budget(+env.CLAUDE_USD_PER_DAY), add: (x) => hub.paid(x) },
-          ),
+        const q = {
+            files: b.files,
+            test: okFiles(b.test, 1) ? b.test : await room.tests(),
+            tests: b.tests,
+            crash,
+            main: String(b.main || ""),
+            suspects: (Array.isArray(b.suspects) ? b.suspects : [])
+              .slice(0, 12)
+              .filter((s) => typeof s?.score === "number"),
+            tried: Array.isArray(b.tried) ? b.tried.slice(0, 16) : [],
+            instruction: typeof b.instruction === "string" ? b.instruction : "",
+            n,
+          },
+          budget = { left: () => hub.budget(+env.CLAUDE_USD_PER_DAY), add: (x) => hub.paid(x) };
+        if (b.stream !== true) return json(await ideas(env, q, undefined, budget));
+        // One JSON object per line: { idea } for each proposal, then { end } or { error }.
+        const { readable, writable } = new TransformStream(),
+          w = writable.getWriter(),
+          say = (o) => w.write(new TextEncoder().encode(JSON.stringify(o) + "\n")).catch(() => {});
+        ctx.waitUntil(
+          ideas(env, q, undefined, budget, (idea) => say({ idea }))
+            .then(
+              (end) => say({ end }),
+              (e) => say({ error: e.status ? e.message : "server error", status: e.status || 500 }),
+            )
+            .finally(() => w.close().catch(() => {})),
         );
+        return new Response(readable, {
+          headers: {
+            "Content-Type": "application/x-ndjson",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
       }
       return oops(404, "not found");
     } catch (e) {

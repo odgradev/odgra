@@ -10,6 +10,7 @@ const s = await serve({
     "/i": "build/initrd.cpio",
     "/runner.py": "guest/runner.py",
     "/life.py": "guest/life.py",
+    "/odgra_storm.py": "guest/odgra_storm.py",
   }),
   c = await chrome(s.url + "/blank.html");
 try {
@@ -42,16 +43,9 @@ try {
     await sh(
       "mkdir -p /odgra; mkfifo /odgra/in /odgra/out /odgra/lctl; python3 -c 'import traceback,unittest,json,dataclasses,tokenize,ast'",
     );
-    const src = await (await fetch("/runner.py")).text(),
-      b = btoa(unescape(encodeURIComponent(src)))
-        .match(/.{1,1000}/g)
-        .join("\n");
-    await sh(`base64 -d > /odgra/runner.py <<'XX'\n${b}\nXX`);
+    for (const f of ["odgra_storm.py", "runner.py", "life.py"])
+      await call("put", { path: "/odgra/" + f, body: await (await fetch("/" + f)).text() });
     await sh("(setsid python3 /odgra/runner.py >/odgra/err 2>&1 &)");
-    const ls = btoa(unescape(encodeURIComponent(await (await fetch("/life.py")).text())))
-      .match(/.{1,1000}/g)
-      .join("\n");
-    await sh(`base64 -d > /odgra/life.py <<'XX'\n${ls}\nXX`);
     await sh("(setsid python3 /odgra/life.py >/odgra/lerr 2>&1 &)");
     await sh("sleep 4; test -s /odgra/life.pid");
     await call("write", {

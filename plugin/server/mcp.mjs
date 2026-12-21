@@ -107,6 +107,28 @@ const T = {
     ),
     { readOnlyHint: true },
   ],
+  storm: [
+    "Run a command on its worst day: killed after each file change and restarted, disk full, read-only folder, missing, cut or Windows-edited data file, 29 February, after 2038. Every day is a separate copy of the current world. Reports lost data, false success and crashes. Use it before relying on a script that writes files or handles dates. It runs the command dozens of times, so keep the data small.",
+    obj(
+      {
+        command: str("Shell command, run in /work"),
+        seconds: num("Time limit for one run, default 20"),
+      },
+      ["command"],
+    ),
+    safe,
+  ],
+  blame: [
+    "Find which earlier step broke something. Runs a check in copies of earlier worlds and names the first step where it fails, with the changed files. Use it when something worked before and does not now.",
+    obj(
+      {
+        check: str("Shell command that exits with 0 only when things are right"),
+        seconds: num("Time limit per run, default 60"),
+      },
+      ["check"],
+    ),
+    safe,
+  ],
   share: [
     "Upload the current computer as an encrypted link that opens it in a browser, still running. This publishes it: call it only when the user asked for a link. It stops if it finds secrets.",
     obj({
@@ -150,6 +172,7 @@ async function call({ name, arguments: a = {} }) {
     if (!Object.hasOwn(T, name)) throw Error(`unknown tool ${name}`);
     valid(T[name][1], a);
     session ??= new (await import("./session.mjs")).Session();
+    if (name !== "run") session.forget();
     return { content: [{ type: "text", text: await session[name](a) }] };
   } catch (e) {
     return { isError: true, content: [{ type: "text", text: "Error: " + e.message }] };

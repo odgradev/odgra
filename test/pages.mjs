@@ -104,12 +104,35 @@ try {
   await type(q, "ls; echo done");
   await has(q, "#tty .term", "a.txt\ndone");
   ok("undo on the page", true, await T(q, "#st"));
+  await type(q, "echo 1 > ok.txt");
+  await type(q, "mkdir box");
+  await type(q, "rm ok.txt");
+  await type(q, "ls");
+  await sleep(500);
+  await btn(q, "Find what broke it");
+  await q.type("#check", "test -f /work/ok.txt");
+  await btn(q, "Search the steps");
+  await has(q, "#tty .box", "broke it");
+  ok(
+    "find the step that broke it",
+    (await T(q, "#tty .box pre")) === "rm ok.txt",
+    await T(q, "#tty .box"),
+  );
+  await q.screenshot({ path: "results/p-blame.png" });
+  await btn(q, "Go back to just before it");
+  await has(q, "#st", "Went back");
   await type(q, "K=sk-ant-api03-" + "Ab1".repeat(12));
   await sleep(500);
   await btn(q, "Share this computer");
   await has(q, "#tty", "Stop: this looks");
   ok("secret warning", true);
   await q.screenshot({ path: "results/p-computer.png" });
+  await q.goto(U + "/storm");
+  await has(q, "#st", "Ready");
+  await q.click("#run");
+  await has(q, "#st", "Done in", 120000);
+  ok("worst day", (await T(q, "#sum")).startsWith("2 of 8"), await T(q, "#days"));
+  await q.screenshot({ path: "results/p-storm.png", fullPage: true });
   await q.goto(U + "/check");
   await has(q, "#st", "Ready");
   for (const [code, want] of [
@@ -120,7 +143,8 @@ try {
     await q.click("#run");
     await sleep(200);
     await wait(q, () => !document.getElementById("run").disabled, null, 90000);
-    ok("check: " + want, (await T(q, "#out")).startsWith(want), await T(q, "#st"));
+    const said = await T(q, "#out");
+    ok("check: " + want, said.startsWith(want), said.startsWith(want) ? "" : said);
     if (!code) await q.screenshot({ path: "results/p-check.png" });
   }
 } catch (e) {

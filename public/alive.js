@@ -176,6 +176,7 @@ function on({ detail: e }) {
       500,
     );
   }
+  if (e.type === "idea") st(`Idea ${e.n} is being tested while Claude writes the next one`);
   if (e.type === "ideas") st(`${e.count} repairs, each in its own future`);
   if (e.type === "healed" || e.type === "chosen")
     st(`World ${e.winner} survived, the program continues`);

@@ -41,7 +41,8 @@ const before = (a, b) => {
   return a.length - b.length;
 };
 export class Life extends EventTarget {
-  // propose({ files, main, crash, n, tried }) -> [{ title, why, files }]
+  // propose({ files, main, crash, n, tried }, each) -> [{ title, why, files }]
+  // It may call each(proposal) early. Those are tried while the others are still being written.
   constructor(
     og,
     {
@@ -447,7 +448,38 @@ export class Life extends EventTarget {
       const tried = this.nodes
         .filter((n) => n.heal === this.heals.length)
         .map((n) => ({ title: n.title, reason: n.reason || n.status, diff: n.diff }));
-      const ps = await this.propose({
+      if (w.dead) {
+        w = await this.enter(frozen.snap);
+        ear = this.listen(w);
+      }
+      const ns = [],
+        jobs = [];
+      let early = 0,
+        line = Promise.resolve();
+      // The frozen program itself plans each repair, one at a time. Good ones start right away.
+      const take = (p) => {
+        line = line.then(async () => {
+          await w.call("ctl", { data: { op: "plan", list: [p.files] } });
+          const [plan] = (await ear.next(["plan"])).plans,
+            n = {
+              id: this.nodes.length + 1,
+              heal: this.heals.length,
+              title: p.title,
+              why: p.why,
+              files: p.files,
+              diff: diffFiles(files0, p.files),
+              plan,
+              status: plan.ok ? "waiting" : "dead",
+              reason: plan.reason,
+            };
+          this.nodes.push(n);
+          ns.push(n);
+          this.pub(n);
+          if (plan.ok) jobs.push(this.attempt(n, crash, frozen.snap));
+        });
+        line.catch(() => {});
+      };
+      const ask = {
         files: files0,
         main: this.main,
         crash: {
@@ -460,34 +492,20 @@ export class Life extends EventTarget {
         },
         n: this.width,
         tried,
-      });
-      this.emit("ideas", { count: ps.length, model: ps.model });
-      if (w.dead) {
-        w = await this.enter(frozen.snap);
-        ear = this.listen(w);
+      };
+      try {
+        const ps = await this.propose(ask, (p) => {
+          this.emit("idea", { n: ++early, title: p.title });
+          take(p);
+        });
+        this.emit("ideas", { count: ps.length, model: ps.model });
+        if (!early) ps.forEach(take);
+      } catch (e) {
+        if (!early) throw e;
       }
-      await w.call("ctl", { data: { op: "plan", list: ps.map((p) => p.files) } });
-      const { plans } = await ear.next(["plan"]);
+      await line;
       w.kill();
-      const ns = ps.map((p, i) => {
-        const n = {
-          id: this.nodes.length + 1,
-          heal: this.heals.length,
-          title: p.title,
-          why: p.why,
-          files: p.files,
-          diff: diffFiles(files0, p.files),
-          plan: plans[i],
-          status: plans[i].ok ? "waiting" : "dead",
-          reason: plans[i].reason,
-        };
-        this.nodes.push(n);
-        this.pub(n);
-        return n;
-      });
-      await Promise.all(
-        ns.filter((n) => n.plan.ok).map((n) => this.attempt(n, crash, frozen.snap)),
-      );
+      await Promise.all(jobs);
       const win = this.judge(ns, crash);
       for (const n of ns) if (n !== win) n.world?.kill();
       if (win) {

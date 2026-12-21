@@ -2,7 +2,7 @@
 import fs from "node:fs";
 const OUT = "build/plugin/";
 const PLUGIN = OUT + "plugins/odgra/";
-const ENGINE = ["snapshot", "world", "odgra", "mutate", "diff", "share", "arena"];
+const ENGINE = ["snapshot", "world", "odgra", "mutate", "diff", "share", "arena", "storm", "blame"];
 const EMULATOR = ["libv86.mjs", "v86.wasm", "seabios.bin", "vgabios.bin", "LICENSE-v86.txt"];
 const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const description =

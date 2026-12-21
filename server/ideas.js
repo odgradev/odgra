@@ -34,7 +34,8 @@ export const cost = (model, u) => {
   );
 };
 // One model call with a JSON answer. read() turns the answer text into a result.
-export async function ask(env, { system, content, schema, read }, fetcher) {
+// onText receives the answer while it is being written, one call per piece, and null when it starts over.
+export async function ask(env, { system, content, schema, read, onText }, fetcher) {
   const client = new Anthropic({
       apiKey: env.ANTHROPIC_API_KEY,
       maxRetries: 1,
@@ -43,7 +44,7 @@ export async function ask(env, { system, content, schema, read }, fetcher) {
     }),
     model = env.CLAUDE_MODEL || "claude-opus-5-5",
     t = Date.now();
-  const m = await client.beta.messages.create({
+  const params = {
     model,
     max_tokens: 16000,
     system,
@@ -55,7 +56,16 @@ export async function ask(env, { system, content, schema, read }, fetcher) {
     ...(model.startsWith("claude-haiku")
       ? {}
       : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
-  });
+  };
+  let m;
+  if (onText) {
+    const s = client.beta.messages.stream(params);
+    s.on("streamEvent", (e) => {
+      if (e.type === "content_block_start" && e.content_block.type === "text") onText(null);
+    });
+    s.on("text", (piece) => onText(piece));
+    m = await s.finalMessage();
+  } else m = await client.beta.messages.create(params);
   const usd = cost(m.model, m.usage),
     done = (o) => ({
       ...o,
@@ -80,7 +90,7 @@ export async function ask(env, { system, content, schema, read }, fetcher) {
     return done({ error: "bad reply" });
   }
 }
-const claude = async (env, q, f) => ({
+const claude = async (env, q, f, each) => ({
   proposals: [],
   rejected: 0,
   ...(await ask(
@@ -90,6 +100,7 @@ const claude = async (env, q, f) => ({
       content: prompt(q),
       schema: SCHEMA,
       read: (t) => parse(t, q.files, q.n),
+      onText: each && live(q, each),
     },
     f,
   )),
@@ -194,6 +205,28 @@ export function prompt(q) {
     .filter(Boolean)
     .join("\n\n");
 }
+// Turns one raw proposal into files, or null when an edit does not apply exactly once.
+function apply(p, files, seen) {
+  const f = { ...files };
+  if (!Array.isArray(p?.edits) || !p.edits.length || p.edits.length > 20) return null;
+  for (const e of p.edits) {
+    const s = Object.hasOwn(f, e?.file) ? f[e.file] : undefined;
+    if (
+      typeof s !== "string" ||
+      typeof e.find !== "string" ||
+      !e.find ||
+      typeof e.replace !== "string" ||
+      s.split(e.find).length !== 2
+    )
+      return null;
+    const i = s.indexOf(e.find);
+    f[e.file] = s.slice(0, i) + e.replace + s.slice(i + e.find.length);
+  }
+  const k = JSON.stringify(f);
+  if (seen.has(k) || k.length > 200000) return null;
+  seen.add(k);
+  return { title: clip(p.title || "untitled", 80), why: clip(p.why, 300), files: f };
+}
 export function parse(text, files, n) {
   const a = text.indexOf("{"),
     b = text.lastIndexOf("}");
@@ -203,43 +236,62 @@ export function parse(text, files, n) {
     seen = new Set([JSON.stringify(files)]);
   let rejected = 0;
   for (const p of Array.isArray(j.proposals) ? j.proposals : []) {
-    const f = { ...files };
-    let ok = Array.isArray(p?.edits) && p.edits.length > 0 && p.edits.length <= 20;
-    if (ok)
-      for (const e of p.edits) {
-        const s = Object.hasOwn(f, e?.file) ? f[e.file] : undefined;
-        if (
-          typeof s !== "string" ||
-          typeof e.find !== "string" ||
-          !e.find ||
-          typeof e.replace !== "string" ||
-          s.split(e.find).length !== 2
-        ) {
-          ok = false;
-          break;
-        }
-        const i = s.indexOf(e.find);
-        f[e.file] = s.slice(0, i) + e.replace + s.slice(i + e.find.length);
-      }
-    const k = JSON.stringify(f);
-    if (!ok || seen.has(k) || k.length > 200000) {
-      rejected++;
-      continue;
-    }
-    seen.add(k);
-    out.push({ title: clip(p.title || "untitled", 80), why: clip(p.why, 300), files: f });
-    if (out.length >= n) break;
+    const x = apply(p, files, seen);
+    if (!x) rejected++;
+    else if (out.push(x) >= n) break;
   }
   return { proposals: out, rejected };
 }
+// Reads {"proposals":[...]} while it is still being written and reports each finished proposal once.
+export function live({ files, n }, each) {
+  const seen = new Set([JSON.stringify(files)]);
+  let depth,
+    text,
+    quoted,
+    escaped,
+    from,
+    sent = 0;
+  const reset = () => {
+    depth = 0;
+    text = "";
+    quoted = escaped = false;
+    from = -1;
+  };
+  reset();
+  return (piece) => {
+    if (piece === null) return reset();
+    for (const c of piece) {
+      text += c;
+      if (escaped) escaped = false;
+      else if (quoted) {
+        if (c === "\\") escaped = true;
+        else if (c === '"') quoted = false;
+      } else if (c === '"') quoted = true;
+      else if (c === "{" || c === "[") {
+        if (++depth === 3 && c === "{") from = text.length - 1;
+      } else if ((c === "}" || c === "]") && depth-- === 3 && from >= 0) {
+        let x;
+        try {
+          x = apply(JSON.parse(text.slice(from)), files, seen);
+        } catch {}
+        from = -1;
+        if (x && sent < n) {
+          sent++;
+          each(x);
+        }
+      }
+    }
+  };
+}
 // budget: { left(): boolean, add(usd) } enforces the daily spending limit.
-export async function ideas(env, q, fetcher, budget) {
+// each(proposal) is called as soon as a proposal is complete, before the rest is written.
+export async function ideas(env, q, fetcher, budget, each) {
   const errors = [];
   if (env.ANTHROPIC_API_KEY) {
     if (budget && !(await budget.left())) errors.push("claude: daily budget reached");
     else
       try {
-        const o = await claude(env, q, fetcher);
+        const o = await claude(env, q, fetcher, each);
         await budget?.add(o.usd);
         if (o.proposals.length) return o;
         errors.push("claude: " + (o.error || "no usable proposal"));

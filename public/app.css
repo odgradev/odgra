@@ -252,6 +252,9 @@ textarea + div {
 }
 details.n {
   display: block;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 details.n > summary {
   display: flex;
@@ -298,6 +301,19 @@ details.n[open] > summary {
 }
 .box p {
   margin: 6px 0;
+}
+#sum + #days {
+  margin-top: 12px;
+}
+.n.hurt {
+  border-color: #cf9a89;
+  background: var(--lost);
+}
+.n.hurt > summary > b {
+  color: var(--lost-ink);
+}
+#files > div {
+  margin-top: 14px;
 }
 .box button {
   margin-top: 6px;

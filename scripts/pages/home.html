@@ -90,6 +90,25 @@ all rivals  28
     </article>
   </section>
 
+  <section class="story">
+    <div class="lead">
+      <h2>See it fail before it matters</h2>
+      <p>
+        Eight copies of the computer each have a different bad day: power cut, full disk, missing
+        file, 29 February, the year 2038. The program is stopped right after each change it makes to
+        a file, which is where half-written data comes from.
+      </p>
+    </div>
+    <pre class="code" tabindex="0"><code>with open("balances.json", "w") as f:
+    json.dump(balances, f)</code></pre>
+    <ol class="fates">
+      <li><b>Power cut</b><span>balances.json had 46 bytes, now 0</span><i>data lost</i></li>
+      <li><b>Full disk</b><span>balances.json had 46 bytes, now 0</span><i>data lost</i></li>
+      <li class="lives"><b>Leap day</b><span>Same result as on a quiet day</span><i>fine</i></li>
+    </ol>
+    <a class="more" href="/storm">Run this example</a>
+  </section>
+
   <section class="agents" id="agents">
     <div class="lead">
       <h2>Give your coding agent a spare computer</h2>

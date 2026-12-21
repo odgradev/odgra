@@ -178,6 +178,7 @@ $("run").onclick = () =>
         f();
         tick = setInterval(f, 1000);
       }
+      if (e.type === "idea") st(`Idea ${e.n} is being tested while Claude writes the next one`);
       if (e.type === "ideas") st(`${e.count} ideas, testing each in its own world`);
       if (e.type === "screen")
         st(`Screened ${e.screened} small edits, ${e.promising} look promising`);

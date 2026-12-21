@@ -71,7 +71,7 @@ try {
     clientInfo: { name: "t", version: "1" },
   });
   ok("initialize", i.result.protocolVersion === "2025-06-18");
-  ok("tool list", (await rpc("tools/list", {})).result.tools.length === 9);
+  ok("tool list", (await rpc("tools/list", {})).result.tools.length === 11);
   let r = await T("put", { files: ["calc.py"] });
   ok("asks for the project folder", err(r) && r.includes("project"), r);
   r = await T("put", { files: [".env"], project: dir });
@@ -166,6 +166,39 @@ try {
     r = await T("unshare", { id: /id (\w+)/.exec(r)[1] });
     ok("unshare", !err(r), r);
   }
+  // running ahead: the second "change the file, run the check" is already done when it is asked for
+  const say = 'python3 -c "import calc; print(calc.add(2, 3))"';
+  fs.writeFileSync(dir + "/calc.py", ADD("*"));
+  await T("put", { files: ["calc.py"] });
+  await T("run", { command: say });
+  fs.writeFileSync(dir + "/calc.py", ADD("+"));
+  await T("put", { files: ["calc.py"] });
+  r = await T("run", { command: say });
+  ok(
+    "the next command ran ahead, with the new file",
+    r.includes("ran ahead") && r.endsWith("5"),
+    r,
+  );
+  await T("put", { files: ["calc.py"] });
+  r = await T("run", { command: "cat calc.py; echo other" });
+  ok("a wrong guess leaves no trace", !r.includes("ran ahead") && r.endsWith("other"), r);
+  await T("run", { command: "echo fine > log.txt" });
+  await T("run", { command: "sed -i 's/+/-/' /work/calc.py" });
+  await T("run", { command: "echo more >> log.txt" });
+  r = await T("blame", { check: "cd /work && " + say + " | grep -qx 5" });
+  ok("blame", /"sed -i .* broke it/.test(r) && r.includes("a - b"), r);
+  r = await T("blame", { check: "true" });
+  ok("blame with nothing broken", r.startsWith("No culprit"), r);
+  fs.writeFileSync(
+    dir + "/save.py",
+    'd = open("d.txt").read()\nopen("d.txt", "w").write(d + "x")\n',
+  );
+  fs.writeFileSync(dir + "/d.txt", "abc");
+  await T("put", { files: ["save.py", "d.txt"] });
+  r = await T("storm", { command: "python3 save.py" });
+  ok("storm", r.includes("[PROBLEM] Killed halfway") && r.includes("d.txt had 3 bytes"), r);
+  r = await T("run", { command: "cat /work/d.txt" });
+  ok("the storm left the world alone", r.endsWith("abc"), r);
   await T("run", { command: "export K=ghp_" + "a1B2".repeat(9) });
   r = await T("share", {});
   ok("share stops at a secret", r.startsWith("NOT shared"), r);

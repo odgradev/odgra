@@ -91,6 +91,55 @@ export function terminal(box, og, o, st = () => {}) {
     c.key("\x03");
     i.focus();
   };
+  const find = el("button", "Find what broke it"),
+    found = el("div");
+  find.onclick = () => {
+    const b = el("div", undefined, "box"),
+      l = el("label", "A command that only works when everything is right"),
+      q = el("input", undefined, "url"),
+      go = el("button", "Search the steps", "go"),
+      no = el("button", "Cancel"),
+      say = el("div");
+    q.id = "check";
+    l.htmlFor = "check";
+    q.placeholder = "test -f a.txt";
+    q.autocomplete = "off";
+    q.spellcheck = false;
+    b.append(l, q, go, " ", no, say);
+    found.replaceChildren(b);
+    q.focus();
+    no.onclick = () => found.replaceChildren();
+    q.onkeydown = (e) => {
+      if (e.key === "Enter") go.click();
+    };
+    go.onclick = async () => {
+      if (!q.value.trim()) return;
+      go.disabled = true;
+      say.replaceChildren(el("p", "Trying it in copies of earlier steps"));
+      try {
+        const r = await c.blame(q.value);
+        if (!r.bad) say.replaceChildren(el("p", `Nothing found: ${r.reason}.`));
+        else {
+          const back1 = el("button", `Go back to just before it`);
+          back1.onclick = () => back(c.go(r.good.id));
+          say.replaceChildren(
+            el("p", `Step ${r.bad.id} broke it:`),
+            el("pre", r.bad.label || "(empty line)", "m"),
+            el(
+              "p",
+              r.between.length
+                ? `It works in step ${r.good.id}. The steps in between could not be tested, so they are suspects too: ${r.between.map((s) => `${s.id}. ${s.label}`).join(", ")}`
+                : `It works in step ${r.good.id} and fails from step ${r.bad.id} on. Tested ${r.tested} of ${c.steps.length} steps.`,
+            ),
+            back1,
+          );
+        }
+      } catch (e) {
+        say.replaceChildren(el("p", "Error: " + e.message));
+      }
+      go.disabled = false;
+    };
+  };
   const close = () => {
     c.close();
     box.replaceChildren();
@@ -99,6 +148,7 @@ export function terminal(box, og, o, st = () => {}) {
   bar.append(
     undo,
     stop,
+    find,
     ...(o.fixed ? [] : [x]),
     shareBox(
       "Share this computer as a link",
@@ -111,7 +161,7 @@ export function terminal(box, og, o, st = () => {}) {
       "/computer",
     ),
   );
-  box.replaceChildren(s, i, bar, list);
+  box.replaceChildren(s, i, bar, found, list);
   s.textContent = "Starting";
   safe(c.open(o).then(() => i.focus()));
   return { close, computer: c };
