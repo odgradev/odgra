@@ -4,6 +4,7 @@
   "description": "Computers that fork: a Linux machine in a browser tab or in Node that can be split, rewound and shared as a link.",
   "homepage": "https://odgra.dev",
   "repository": "github:odgradev/odgra",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {

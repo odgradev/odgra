@@ -117,4 +117,6 @@ scripts/   builds the Linux image, the base snapshot, the plugin and the pages
 test/      end-to-end tests
 ```
 
-Third-party parts and their licenses are listed in [NOTICE.md](NOTICE.md).
+## License
+
+[MIT](LICENSE). Third-party parts and their licenses are listed in [NOTICE.md](NOTICE.md).

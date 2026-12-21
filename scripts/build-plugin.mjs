@@ -75,6 +75,7 @@ const copy = (from, to) => {
   fs.mkdirSync((PLUGIN + to).replace(/[^/]*$/, ""), { recursive: true });
   fs.copyFileSync(from, PLUGIN + to);
 };
+copy("LICENSE", "LICENSE");
 copy("plugin/README.md", "README.md");
 copy("plugin/SKILL.md", "skills/odgra/SKILL.md");
 fs.cpSync("plugin/server", PLUGIN + "server", { recursive: true });
