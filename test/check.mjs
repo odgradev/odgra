@@ -10,9 +10,10 @@ const { check } = await load("arena.js"),
   R = !process.argv.includes("--fresh") && fs.existsSync(F) ? JSON.parse(fs.readFileSync(F)) : {},
   og = new NodeOdgra();
 await og.load();
-const K = Object.keys(CHECK);
+const K = Object.keys(CHECK),
+  missing = K.filter((k) => !R[k]);
 await Promise.all(
-  K.filter((k) => !R[k]).map(async (k) => {
+  missing.map(async (k) => {
     const r = await fetch("http://localhost:8787/api/rivals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -23,7 +24,8 @@ await Promise.all(
     R[k] = j;
   }),
 );
-fs.writeFileSync(F, JSON.stringify(R, null, 1) + "\n");
+// written only when the model was asked, so that runs leave the stored file alone
+if (missing.length) fs.writeFileSync(F, JSON.stringify(R, null, 2) + "\n");
 let found = 0,
   blamed = 0,
   unclear = 0;

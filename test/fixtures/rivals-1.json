@@ -1,400 +1,400 @@
 {
- "calendar": {
-  "rivals": [
-   {
-    "approach": "Table lookup with explicit leap year rule",
-    "code": "def days_in_month(year: int, month: int) -> int:\n    table = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]\n    if month == 2:\n        leap = (year % 4 == 0 and year % 100 != 0) or year % 400 == 0\n        return 29 if leap else 28\n    return table[month - 1]\n"
-   },
-   {
-    "approach": "Use calendar.monthrange from standard library",
-    "code": "import calendar\n\ndef days_in_month(year: int, month: int) -> int:\n    return calendar.monthrange(year, month)[1]\n"
-   },
-   {
-    "approach": "Date ordinal difference between first of this month and first of next month",
-    "code": "import datetime\n\ndef days_in_month(year: int, month: int) -> int:\n    start = datetime.date(year, month, 1)\n    if month == 12:\n        if year >= 9999:\n            return 31\n        end = datetime.date(year + 1, 1, 1)\n    else:\n        end = datetime.date(year, month + 1, 1)\n    return end.toordinal() - start.toordinal()\n"
-   }
-  ],
-  "calls": [
-   "days_in_month(2023, 1)",
-   "days_in_month(2023, 2)",
-   "days_in_month(2024, 2)",
-   "days_in_month(1900, 2)",
-   "days_in_month(2000, 2)",
-   "days_in_month(2023, 4)",
-   "days_in_month(2023, 6)",
-   "days_in_month(2023, 9)",
-   "days_in_month(2023, 11)",
-   "days_in_month(2023, 12)",
-   "days_in_month(1, 1)",
-   "days_in_month(1, 2)",
-   "days_in_month(4, 2)",
-   "days_in_month(2100, 2)",
-   "days_in_month(2400, 2)",
-   "days_in_month(9999, 12)",
-   "days_in_month(2024, 7)",
-   "days_in_month(2024, 8)"
-  ],
-  "provider": "claude",
-  "model": "claude-opus-5-5",
-  "ms": 6937,
-  "tokens": 1377,
-  "usd": 0.015924
- },
- "median": {
-  "rivals": [
-   {
-    "approach": "sort and index",
-    "code": "def median(values: list) -> float:\n    s = sorted(values)\n    n = len(s)\n    m = n // 2\n    if n % 2:\n        return s[m]\n    return (s[m - 1] + s[m]) / 2\n"
-   },
-   {
-    "approach": "quickselect for k-th smallest",
-    "code": "def _kth(arr, k):\n    a = list(arr)\n    while True:\n        p = a[len(a) // 2]\n        lo = [x for x in a if x < p]\n        eq = [x for x in a if x == p]\n        if k < len(lo):\n            a = lo\n        elif k < len(lo) + len(eq):\n            return eq[0]\n        else:\n            k -= len(lo) + len(eq)\n            a = [x for x in a if x > p]\n\ndef median(values: list) -> float:\n    n = len(values)\n    if n % 2:\n        return _kth(values, n // 2)\n    return (_kth(values, n // 2 - 1) + _kth(values, n // 2)) / 2\n"
-   },
-   {
-    "approach": "repeatedly remove min and max until one or two remain",
-    "code": "def median(values: list) -> float:\n    a = list(values)\n    while len(a) > 2:\n        a.remove(min(a))\n        a.remove(max(a))\n    if len(a) == 1:\n        return a[0]\n    return (a[0] + a[1]) / 2\n"
-   }
-  ],
-  "calls": [
-   "median([1])",
-   "median([3, 1, 2])",
-   "median([4, 1, 3, 2])",
-   "median([1, 2])",
-   "median([5, 5, 5, 5])",
-   "median([-3, -1, -2])",
-   "median([1.5, 2.5])",
-   "median([7, 1, 7, 1, 7])",
-   "median([10, 2, 38, 23, 38, 23, 21])",
-   "median([0, 0])",
-   "median([1, 2, 3, 4, 5, 6])",
-   "median([2.0, -2.0, 0.5])",
-   "median([100, -100])",
-   "median([3, 3, 1, 1])",
-   "median([9, 8, 7, 6, 5, 4, 3, 2, 1])",
-   "median([1, 1, 2])"
-  ],
-  "provider": "claude",
-  "model": "claude-opus-5-5",
-  "ms": 8271,
-  "tokens": 1435,
-  "usd": 0.017388
- },
- "version": {
-  "rivals": [
-   {
-    "approach": "Split, pad shorter with zeros, compare element-wise",
-    "code": "def compare(a: str, b: str) -> int:\n    pa = [int(x) for x in a.split('.')]\n    pb = [int(x) for x in b.split('.')]\n    n = max(len(pa), len(pb))\n    pa += [0] * (n - len(pa))\n    pb += [0] * (n - len(pb))\n    for x, y in zip(pa, pb):\n        if x < y:\n            return -1\n        if x > y:\n            return 1\n    return 0\n"
-   },
-   {
-    "approach": "Strip trailing zeros then compare as tuples",
-    "code": "def compare(a: str, b: str) -> int:\n    def norm(s):\n        t = [int(x) for x in s.split('.')]\n        while t and t[-1] == 0:\n            t.pop()\n        return tuple(t)\n    x, y = norm(a), norm(b)\n    return (x > y) - (x < y)\n"
-   },
-   {
-    "approach": "itertools.zip_longest with fillvalue 0, manual digit parsing",
-    "code": "from itertools import zip_longest\n\ndef _num(s):\n    v = 0\n    for c in s.strip():\n        v = v * 10 + (ord(c) - 48)\n    return v\n\ndef compare(a: str, b: str) -> int:\n    for x, y in zip_longest(a.split('.'), b.split('.'), fillvalue='0'):\n        nx, ny = _num(x), _num(y)\n        if nx != ny:\n            return 1 if nx > ny else -1\n    return 0\n"
-   }
-  ],
-  "calls": [
-   "compare('1.10.2', '1.9.9')",
-   "compare('1', '1.0')",
-   "compare('1.0.0', '1')",
-   "compare('1.2', '1.10')",
-   "compare('2', '1.99.99')",
-   "compare('0.1', '0.0.1')",
-   "compare('1.0.1', '1')",
-   "compare('1', '1.0.1')",
-   "compare('3.4.5', '3.4.5')",
-   "compare('01.2', '1.2')",
-   "compare('1.002', '1.2')",
-   "compare('0', '0.0.0')",
-   "compare('10.0', '9.100')",
-   "compare('1.2.3.4', '1.2.3.5')",
-   "compare('100', '100')",
-   "compare('0.0.0.1', '0')"
-  ],
-  "provider": "claude",
-  "model": "claude-opus-5-5",
-  "ms": 8302,
-  "tokens": 1527,
-  "usd": 0.0187
- },
- "bill": {
-  "rivals": [
-   {
-    "approach": "divmod: base share plus one extra cent for the first r people",
-    "code": "def split_bill(cents: int, people: int) -> list:\n    q, r = divmod(cents, people)\n    return [q + 1] * r + [q] * (people - r)\n"
-   },
-   {
-    "approach": "greedy: each person takes the ceiling of the remaining cents over the remaining people",
-    "code": "def split_bill(cents: int, people: int) -> list:\n    out = []\n    rem = cents\n    for k in range(people, 0, -1):\n        share = -((-rem) // k)\n        out.append(share)\n        rem -= share\n    return out\n"
-   },
-   {
-    "approach": "closed-form per-index share (cents + people - 1 - i) // people",
-    "code": "def split_bill(cents: int, people: int) -> list:\n    return [(cents + people - 1 - i) // people for i in range(people)]\n"
-   }
-  ],
-  "calls": [
-   "split_bill(100, 3)",
-   "split_bill(7, 3)",
-   "split_bill(0, 1)",
-   "split_bill(0, 5)",
-   "split_bill(5, 1)",
-   "split_bill(1, 4)",
-   "split_bill(3, 5)",
-   "split_bill(10, 5)",
-   "split_bill(9, 10)",
-   "split_bill(11, 10)",
-   "split_bill(1000001, 7)",
-   "split_bill(2, 2)",
-   "split_bill(99, 100)",
-   "split_bill(123456789, 1000)",
-   "split_bill(1, 1)",
-   "split_bill(17, 4)"
-  ],
-  "provider": "claude",
-  "model": "claude-opus-5-5",
-  "ms": 8468,
-  "tokens": 1530,
-  "usd": 0.018648
- },
- "roman": {
-  "rivals": [
-   {
-    "approach": "Greedy subtraction over value/symbol table including subtractive pairs",
-    "code": "def to_roman(n: int) -> str:\n    table = [(1000,'M'),(900,'CM'),(500,'D'),(400,'CD'),(100,'C'),(90,'XC'),(50,'L'),(40,'XL'),(10,'X'),(9,'IX'),(5,'V'),(4,'IV'),(1,'I')]\n    out = []\n    for v, s in table:\n        while n >= v:\n            out.append(s)\n            n -= v\n    return ''.join(out)\n"
-   },
-   {
-    "approach": "Digit-wise lookup tables for thousands, hundreds, tens, ones",
-    "code": "def to_roman(n: int) -> str:\n    M = ['', 'M', 'MM', 'MMM']\n    C = ['', 'C', 'CC', 'CCC', 'CD', 'D', 'DC', 'DCC', 'DCCC', 'CM']\n    X = ['', 'X', 'XX', 'XXX', 'XL', 'L', 'LX', 'LXX', 'LXXX', 'XC']\n    I = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX']\n    return M[n // 1000] + C[(n % 1000) // 100] + X[(n % 100) // 10] + I[n % 10]\n"
-   },
-   {
-    "approach": "Per-digit construction using one/five/ten symbol triples with rules",
-    "code": "def to_roman(n: int) -> str:\n    syms = [('I','V','X'),('X','L','C'),('C','D','M'),('M','?','?')]\n    digits = []\n    pos = 0\n    x = n\n    while x > 0:\n        digits.append((x % 10, pos))\n        x //= 10\n        pos += 1\n    parts = []\n    for d, p in reversed(digits):\n        one, five, ten = syms[p]\n        if d == 9:\n            parts.append(one + ten)\n        elif d >= 5:\n            parts.append(five + one * (d - 5))\n        elif d == 4:\n            parts.append(one + five)\n        else:\n            parts.append(one * d)\n    return ''.join(parts)\n"
-   }
-  ],
-  "calls": [
-   "to_roman(1)",
-   "to_roman(3)",
-   "to_roman(4)",
-   "to_roman(5)",
-   "to_roman(9)",
-   "to_roman(14)",
-   "to_roman(40)",
-   "to_roman(49)",
-   "to_roman(90)",
-   "to_roman(400)",
-   "to_roman(444)",
-   "to_roman(944)",
-   "to_roman(1000)",
-   "to_roman(1994)",
-   "to_roman(2024)",
-   "to_roman(3888)",
-   "to_roman(3999)",
-   "to_roman(500)",
-   "to_roman(1666)"
-  ],
-  "provider": "claude",
-  "model": "claude-opus-5-5",
-  "ms": 8834,
-  "tokens": 1661,
-  "usd": 0.02194
- },
- "unique": {
-  "rivals": [
-   {
-    "approach": "Sliding window that stores the last index of each character",
-    "code": "def longest_unique(text: str) -> int:\n    last = {}\n    start = 0\n    best = 0\n    for i, c in enumerate(text):\n        if c in last and last[c] >= start:\n            start = last[c] + 1\n        last[c] = i\n        if i - start + 1 > best:\n            best = i - start + 1\n    return best\n"
-   },
-   {
-    "approach": "Brute force: extend from each start position until a character repeats",
-    "code": "def longest_unique(text: str) -> int:\n    best = 0\n    n = len(text)\n    for i in range(n):\n        seen = set()\n        j = i\n        while j < n and text[j] not in seen:\n            seen.add(text[j])\n            j += 1\n        best = max(best, j - i)\n    return best\n"
-   },
-   {
-    "approach": "Binary search on the length, checking each window with a frequency counter",
-    "code": "from collections import Counter\n\ndef _ok(text, k):\n    if k == 0:\n        return True\n    cnt = Counter(text[:k])\n    if len(cnt) == k:\n        return True\n    for i in range(k, len(text)):\n        cnt[text[i]] += 1\n        o = text[i - k]\n        cnt[o] -= 1\n        if cnt[o] == 0:\n            del cnt[o]\n        if len(cnt) == k:\n            return True\n    return False\n\ndef longest_unique(text: str) -> int:\n    lo, hi = 0, len(text)\n    while lo < hi:\n        mid = (lo + hi + 1) // 2\n        if _ok(text, mid):\n            lo = mid\n        else:\n            hi = mid - 1\n    return lo\n"
-   }
-  ],
-  "calls": [
-   "longest_unique(\"\")",
-   "longest_unique(\"a\")",
-   "longest_unique(\"aaaa\")",
-   "longest_unique(\"abcabcbb\")",
-   "longest_unique(\"bbbbb\")",
-   "longest_unique(\"pwwkew\")",
-   "longest_unique(\"abcdef\")",
-   "longest_unique(\"abba\")",
-   "longest_unique(\"dvdf\")",
-   "longest_unique(\"tmmzuxt\")",
-   "longest_unique(\"  \")",
-   "longest_unique(\"a b c\")",
-   "longest_unique(\"aA\")",
-   "longest_unique(\"abcdeafghij\")",
-   "longest_unique(\"ééa\")",
-   "longest_unique(\"abcdefghijklmnopqrstuvwxyzabc\")",
-   "longest_unique(\"aab\")",
-   "longest_unique(\"xyzzyx\")"
-  ],
-  "provider": "claude",
-  "model": "claude-opus-5-5",
-  "ms": 9156,
-  "tokens": 1598,
-  "usd": 0.020712
- },
- "topk": {
-  "rivals": [
-   {
-    "approach": "Counter then sort by (-count, word), slice k",
-    "code": "from collections import Counter\n\ndef top_words(words: list, k: int) -> list:\n    c = Counter(words)\n    items = sorted(c.items(), key=lambda p: (-p[1], p[0]))\n    if k <= 0:\n        return []\n    return [w for w, _ in items[:k]]\n"
-   },
-   {
-    "approach": "manual dict counting, bucket by count descending, alphabetical within bucket",
-    "code": "def top_words(words: list, k: int) -> list:\n    counts = {}\n    for w in words:\n        counts[w] = counts.get(w, 0) + 1\n    buckets = {}\n    for w, n in counts.items():\n        buckets.setdefault(n, []).append(w)\n    res = []\n    if k <= 0:\n        return res\n    for n in sorted(buckets, reverse=True):\n        for w in sorted(buckets[n]):\n            if len(res) >= k:\n                return res\n            res.append(w)\n    return res\n"
-   },
-   {
-    "approach": "heapq.nsmallest on (-count, word) tuples",
-    "code": "import heapq\n\ndef top_words(words: list, k: int) -> list:\n    counts = {}\n    for w in words:\n        counts[w] = counts.get(w, 0) + 1\n    if k <= 0:\n        return []\n    best = heapq.nsmallest(k, ((-n, w) for w, n in counts.items()))\n    return [w for _, w in best]\n"
-   }
-  ],
-  "calls": [
-   "top_words([], 3)",
-   "top_words(['a'], 1)",
-   "top_words(['a', 'b', 'a'], 1)",
-   "top_words(['a', 'b', 'a'], 2)",
-   "top_words(['b', 'a', 'c'], 2)",
-   "top_words(['b', 'a', 'c'], 3)",
-   "top_words(['b', 'a', 'c'], 5)",
-   "top_words(['x', 'y', 'x', 'y', 'z'], 2)",
-   "top_words(['the', 'day', 'is', 'sunny', 'the', 'the', 'the', 'sunny', 'is', 'is'], 4)",
-   "top_words(['i', 'love', 'leetcode', 'i', 'love', 'coding'], 2)",
-   "top_words(['a', 'a', 'a'], 0)",
-   "top_words(['Apple', 'apple', 'banana', 'Banana'], 4)",
-   "top_words(['dog', 'cat', 'dog', 'cat', 'ant', 'ant', 'bee'], 3)",
-   "top_words(['z', 'z', 'y', 'y', 'x'], 1)",
-   "top_words(['aa', 'a', 'aaa', 'a', 'aa'], 3)",
-   "top_words(['q', 'q', 'q', 'r', 'r', 's'], 2)"
-  ],
-  "provider": "claude",
-  "model": "claude-opus-5-5",
-  "ms": 9198,
-  "tokens": 1674,
-  "usd": 0.022008
- },
- "intervals": {
-  "rivals": [
-   {
-    "approach": "Sort by start, sweep and extend the last merged interval",
-    "code": "def merge(intervals: list) -> list:\n    res = []\n    for s, e in sorted(([a, b] for a, b in intervals), key=lambda p: (p[0], p[1])):\n        if res and s <= res[-1][1]:\n            if e > res[-1][1]:\n                res[-1][1] = e\n        else:\n            res.append([s, e])\n    return res\n"
-   },
-   {
-    "approach": "Event sweep: starts before ends at equal coordinates, count depth",
-    "code": "def merge(intervals: list) -> list:\n    events = []\n    for s, e in intervals:\n        events.append((s, 0))\n        events.append((e, 1))\n    events.sort()\n    res = []\n    depth = 0\n    cur = None\n    for x, t in events:\n        if t == 0:\n            if depth == 0:\n                cur = x\n            depth += 1\n        else:\n            depth -= 1\n            if depth == 0:\n                res.append([cur, x])\n    return res\n"
-   },
-   {
-    "approach": "Repeated pairwise merging until fixpoint, then sort",
-    "code": "def merge(intervals: list) -> list:\n    items = [[a, b] for a, b in intervals]\n    changed = True\n    while changed:\n        changed = False\n        out = []\n        for it in items:\n            for o in out:\n                if it[0] <= o[1] and o[0] <= it[1]:\n                    o[0] = min(o[0], it[0])\n                    o[1] = max(o[1], it[1])\n                    changed = True\n                    break\n            else:\n                out.append(it)\n        items = out\n    items.sort()\n    return items\n"
-   }
-  ],
-  "calls": [
-   "merge([])",
-   "merge([[1, 3]])",
-   "merge([[1, 3], [2, 6], [8, 10], [15, 18]])",
-   "merge([[1, 4], [4, 5]])",
-   "merge([[8, 10], [1, 3], [2, 6]])",
-   "merge([[1, 4], [2, 3]])",
-   "merge([[5, 5], [5, 5]])",
-   "merge([[1, 2], [3, 4]])",
-   "merge([[0, 0], [1, 1], [0, 1]])",
-   "merge([[-5, -1], [-2, 3], [10, 12], [3, 3]])",
-   "merge([[1, 10], [2, 3], [4, 5], [11, 12]])",
-   "merge([[3, 4], [1, 2], [2, 3]])",
-   "merge([[1, 1]])",
-   "merge([[6, 8], [1, 9], [2, 4], [4, 7]])",
-   "merge([[1.5, 2.5], [2.5, 3.0], [4, 5]])",
-   "merge([[1, 2], [1, 2], [1, 2]])"
-  ],
-  "provider": "claude",
-  "model": "claude-opus-5-5",
-  "ms": 9359,
-  "tokens": 1669,
-  "usd": 0.0217
- },
- "slug": {
-  "rivals": [
-   {
-    "approach": "Lowercase the whole string, replace each run of characters outside a-z0-9 with one hyphen using a regex, then strip hyphens from both ends.",
-    "code": "import re\n\ndef slugify(title: str) -> str:\n    s = title.lower()\n    s = re.sub(r'[^a-z0-9]+', '-', s)\n    return s.strip('-')\n"
-   },
-   {
-    "approach": "Scan character by character, remembering whether a separator is pending; emit a hyphen only before the next kept character and only if output is already non-empty.",
-    "code": "def slugify(title: str) -> str:\n    allowed = set('abcdefghijklmnopqrstuvwxyz0123456789')\n    out = []\n    pending = False\n    for ch in title.lower():\n        if ch in allowed:\n            if pending and out:\n                out.append('-')\n            pending = False\n            out.append(ch)\n        else:\n            pending = True\n    return ''.join(out)\n"
-   },
-   {
-    "approach": "Map every disallowed character to a space, split on whitespace to get the kept tokens, and join the tokens with hyphens.",
-    "code": "import string\n\ndef slugify(title: str) -> str:\n    ok = string.ascii_lowercase + string.digits\n    mapped = ''.join(c if c in ok else ' ' for c in title.lower())\n    return '-'.join(mapped.split())\n"
-   }
-  ],
-  "calls": [
-   "slugify('Hello World')",
-   "slugify('')",
-   "slugify('   ')",
-   "slugify('---')",
-   "slugify('  Leading and trailing  ')",
-   "slugify('Multiple   spaces!!!here')",
-   "slugify('C++ & Python 3.14')",
-   "slugify('ALLCAPS')",
-   "slugify('already-a-slug')",
-   "slugify('a')",
-   "slugify('123')",
-   "slugify('Café crème brûlée')",
-   "slugify('__init__.py')",
-   "slugify('tab\\tnew\\nline')",
-   "slugify('a--b__c  d')",
-   "slugify('!@#$%^&*()')",
-   "slugify('日本語 title 2024')",
-   "slugify('-x-')"
-  ],
-  "provider": "claude",
-  "model": "claude-opus-5-5",
-  "ms": 10870,
-  "tokens": 1786,
-  "usd": 0.024008
- },
- "totals": {
-  "rivals": [
-   {
-    "approach": "Single pass with dict.get accumulation into a fresh copy",
-    "code": "def totals(orders: list, result: dict = {}) -> dict:\n    out = dict(result)\n    for customer, amount in orders:\n        if customer in out:\n            out[customer] = out[customer] + amount\n        else:\n            out[customer] = amount\n    return out\n"
-   },
-   {
-    "approach": "Group amounts into lists per customer, then fold each list left to right",
-    "code": "def totals(orders: list, result: dict = {}) -> dict:\n    groups = {}\n    for pair in orders:\n        c, a = pair[0], pair[1]\n        groups.setdefault(c, []).append(a)\n    out = dict(result)\n    for c, amts in groups.items():\n        if c in out:\n            acc = out[c]\n            for a in amts:\n                acc = acc + a\n        else:\n            acc = amts[0]\n            for a in amts[1:]:\n                acc = acc + a\n        out[c] = acc\n    return out\n"
-   },
-   {
-    "approach": "Ordered distinct keys first, then scan orders per key (quadratic but independent)",
-    "code": "def totals(orders: list, result: dict = {}) -> dict:\n    out = dict(result)\n    keys = []\n    for c, _ in orders:\n        if c not in keys:\n            keys.append(c)\n    for k in keys:\n        started = k in out\n        acc = out[k] if started else None\n        for c, a in orders:\n            if c == k:\n                if started:\n                    acc = acc + a\n                else:\n                    acc = a\n                    started = True\n        out[k] = acc\n    return out\n"
-   }
-  ],
-  "calls": [
-   "totals([])",
-   "totals([(\"a\", 5)])",
-   "totals([(\"a\", 5), (\"b\", 3), (\"a\", 2)])",
-   "totals([(\"a\", 5), (\"b\", 3), (\"a\", 2)])",
-   "totals([(\"x\", 0)])",
-   "totals([(\"x\", 1), (\"x\", -1)])",
-   "totals([(\"b\", 1), (\"a\", 2), (\"b\", 3), (\"c\", 4)])",
-   "totals([(\"a\", 0.1), (\"a\", 0.2), (\"a\", 0.3)])",
-   "totals([(1, 10), (2, 20), (1, 30)])",
-   "totals([(\"a\", 1), (\"a\", 1), (\"a\", 1), (\"a\", 1)])",
-   "totals([])",
-   "totals([(\"Alice\", 100), (\"alice\", 50)])",
-   "totals([(\"a\", -5), (\"b\", -7), (\"a\", 2.5)])",
-   "totals([(\"\", 3), (\"\", 4)])",
-   "totals([(\"z\", 10**20), (\"z\", 1)])"
-  ],
-  "provider": "claude",
-  "model": "claude-opus-5-5",
-  "ms": 14041,
-  "tokens": 2102,
-  "usd": 0.03044
- }
+  "calendar": {
+    "rivals": [
+      {
+        "approach": "Table lookup with explicit leap year rule",
+        "code": "def days_in_month(year: int, month: int) -> int:\n    table = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]\n    if month == 2:\n        leap = (year % 4 == 0 and year % 100 != 0) or year % 400 == 0\n        return 29 if leap else 28\n    return table[month - 1]\n"
+      },
+      {
+        "approach": "Use calendar.monthrange from standard library",
+        "code": "import calendar\n\ndef days_in_month(year: int, month: int) -> int:\n    return calendar.monthrange(year, month)[1]\n"
+      },
+      {
+        "approach": "Date ordinal difference between first of this month and first of next month",
+        "code": "import datetime\n\ndef days_in_month(year: int, month: int) -> int:\n    start = datetime.date(year, month, 1)\n    if month == 12:\n        if year >= 9999:\n            return 31\n        end = datetime.date(year + 1, 1, 1)\n    else:\n        end = datetime.date(year, month + 1, 1)\n    return end.toordinal() - start.toordinal()\n"
+      }
+    ],
+    "calls": [
+      "days_in_month(2023, 1)",
+      "days_in_month(2023, 2)",
+      "days_in_month(2024, 2)",
+      "days_in_month(1900, 2)",
+      "days_in_month(2000, 2)",
+      "days_in_month(2023, 4)",
+      "days_in_month(2023, 6)",
+      "days_in_month(2023, 9)",
+      "days_in_month(2023, 11)",
+      "days_in_month(2023, 12)",
+      "days_in_month(1, 1)",
+      "days_in_month(1, 2)",
+      "days_in_month(4, 2)",
+      "days_in_month(2100, 2)",
+      "days_in_month(2400, 2)",
+      "days_in_month(9999, 12)",
+      "days_in_month(2024, 7)",
+      "days_in_month(2024, 8)"
+    ],
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "ms": 6937,
+    "tokens": 1377,
+    "usd": 0.015924
+  },
+  "median": {
+    "rivals": [
+      {
+        "approach": "sort and index",
+        "code": "def median(values: list) -> float:\n    s = sorted(values)\n    n = len(s)\n    m = n // 2\n    if n % 2:\n        return s[m]\n    return (s[m - 1] + s[m]) / 2\n"
+      },
+      {
+        "approach": "quickselect for k-th smallest",
+        "code": "def _kth(arr, k):\n    a = list(arr)\n    while True:\n        p = a[len(a) // 2]\n        lo = [x for x in a if x < p]\n        eq = [x for x in a if x == p]\n        if k < len(lo):\n            a = lo\n        elif k < len(lo) + len(eq):\n            return eq[0]\n        else:\n            k -= len(lo) + len(eq)\n            a = [x for x in a if x > p]\n\ndef median(values: list) -> float:\n    n = len(values)\n    if n % 2:\n        return _kth(values, n // 2)\n    return (_kth(values, n // 2 - 1) + _kth(values, n // 2)) / 2\n"
+      },
+      {
+        "approach": "repeatedly remove min and max until one or two remain",
+        "code": "def median(values: list) -> float:\n    a = list(values)\n    while len(a) > 2:\n        a.remove(min(a))\n        a.remove(max(a))\n    if len(a) == 1:\n        return a[0]\n    return (a[0] + a[1]) / 2\n"
+      }
+    ],
+    "calls": [
+      "median([1])",
+      "median([3, 1, 2])",
+      "median([4, 1, 3, 2])",
+      "median([1, 2])",
+      "median([5, 5, 5, 5])",
+      "median([-3, -1, -2])",
+      "median([1.5, 2.5])",
+      "median([7, 1, 7, 1, 7])",
+      "median([10, 2, 38, 23, 38, 23, 21])",
+      "median([0, 0])",
+      "median([1, 2, 3, 4, 5, 6])",
+      "median([2.0, -2.0, 0.5])",
+      "median([100, -100])",
+      "median([3, 3, 1, 1])",
+      "median([9, 8, 7, 6, 5, 4, 3, 2, 1])",
+      "median([1, 1, 2])"
+    ],
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "ms": 8271,
+    "tokens": 1435,
+    "usd": 0.017388
+  },
+  "version": {
+    "rivals": [
+      {
+        "approach": "Split, pad shorter with zeros, compare element-wise",
+        "code": "def compare(a: str, b: str) -> int:\n    pa = [int(x) for x in a.split('.')]\n    pb = [int(x) for x in b.split('.')]\n    n = max(len(pa), len(pb))\n    pa += [0] * (n - len(pa))\n    pb += [0] * (n - len(pb))\n    for x, y in zip(pa, pb):\n        if x < y:\n            return -1\n        if x > y:\n            return 1\n    return 0\n"
+      },
+      {
+        "approach": "Strip trailing zeros then compare as tuples",
+        "code": "def compare(a: str, b: str) -> int:\n    def norm(s):\n        t = [int(x) for x in s.split('.')]\n        while t and t[-1] == 0:\n            t.pop()\n        return tuple(t)\n    x, y = norm(a), norm(b)\n    return (x > y) - (x < y)\n"
+      },
+      {
+        "approach": "itertools.zip_longest with fillvalue 0, manual digit parsing",
+        "code": "from itertools import zip_longest\n\ndef _num(s):\n    v = 0\n    for c in s.strip():\n        v = v * 10 + (ord(c) - 48)\n    return v\n\ndef compare(a: str, b: str) -> int:\n    for x, y in zip_longest(a.split('.'), b.split('.'), fillvalue='0'):\n        nx, ny = _num(x), _num(y)\n        if nx != ny:\n            return 1 if nx > ny else -1\n    return 0\n"
+      }
+    ],
+    "calls": [
+      "compare('1.10.2', '1.9.9')",
+      "compare('1', '1.0')",
+      "compare('1.0.0', '1')",
+      "compare('1.2', '1.10')",
+      "compare('2', '1.99.99')",
+      "compare('0.1', '0.0.1')",
+      "compare('1.0.1', '1')",
+      "compare('1', '1.0.1')",
+      "compare('3.4.5', '3.4.5')",
+      "compare('01.2', '1.2')",
+      "compare('1.002', '1.2')",
+      "compare('0', '0.0.0')",
+      "compare('10.0', '9.100')",
+      "compare('1.2.3.4', '1.2.3.5')",
+      "compare('100', '100')",
+      "compare('0.0.0.1', '0')"
+    ],
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "ms": 8302,
+    "tokens": 1527,
+    "usd": 0.0187
+  },
+  "bill": {
+    "rivals": [
+      {
+        "approach": "divmod: base share plus one extra cent for the first r people",
+        "code": "def split_bill(cents: int, people: int) -> list:\n    q, r = divmod(cents, people)\n    return [q + 1] * r + [q] * (people - r)\n"
+      },
+      {
+        "approach": "greedy: each person takes the ceiling of the remaining cents over the remaining people",
+        "code": "def split_bill(cents: int, people: int) -> list:\n    out = []\n    rem = cents\n    for k in range(people, 0, -1):\n        share = -((-rem) // k)\n        out.append(share)\n        rem -= share\n    return out\n"
+      },
+      {
+        "approach": "closed-form per-index share (cents + people - 1 - i) // people",
+        "code": "def split_bill(cents: int, people: int) -> list:\n    return [(cents + people - 1 - i) // people for i in range(people)]\n"
+      }
+    ],
+    "calls": [
+      "split_bill(100, 3)",
+      "split_bill(7, 3)",
+      "split_bill(0, 1)",
+      "split_bill(0, 5)",
+      "split_bill(5, 1)",
+      "split_bill(1, 4)",
+      "split_bill(3, 5)",
+      "split_bill(10, 5)",
+      "split_bill(9, 10)",
+      "split_bill(11, 10)",
+      "split_bill(1000001, 7)",
+      "split_bill(2, 2)",
+      "split_bill(99, 100)",
+      "split_bill(123456789, 1000)",
+      "split_bill(1, 1)",
+      "split_bill(17, 4)"
+    ],
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "ms": 8468,
+    "tokens": 1530,
+    "usd": 0.018648
+  },
+  "roman": {
+    "rivals": [
+      {
+        "approach": "Greedy subtraction over value/symbol table including subtractive pairs",
+        "code": "def to_roman(n: int) -> str:\n    table = [(1000,'M'),(900,'CM'),(500,'D'),(400,'CD'),(100,'C'),(90,'XC'),(50,'L'),(40,'XL'),(10,'X'),(9,'IX'),(5,'V'),(4,'IV'),(1,'I')]\n    out = []\n    for v, s in table:\n        while n >= v:\n            out.append(s)\n            n -= v\n    return ''.join(out)\n"
+      },
+      {
+        "approach": "Digit-wise lookup tables for thousands, hundreds, tens, ones",
+        "code": "def to_roman(n: int) -> str:\n    M = ['', 'M', 'MM', 'MMM']\n    C = ['', 'C', 'CC', 'CCC', 'CD', 'D', 'DC', 'DCC', 'DCCC', 'CM']\n    X = ['', 'X', 'XX', 'XXX', 'XL', 'L', 'LX', 'LXX', 'LXXX', 'XC']\n    I = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX']\n    return M[n // 1000] + C[(n % 1000) // 100] + X[(n % 100) // 10] + I[n % 10]\n"
+      },
+      {
+        "approach": "Per-digit construction using one/five/ten symbol triples with rules",
+        "code": "def to_roman(n: int) -> str:\n    syms = [('I','V','X'),('X','L','C'),('C','D','M'),('M','?','?')]\n    digits = []\n    pos = 0\n    x = n\n    while x > 0:\n        digits.append((x % 10, pos))\n        x //= 10\n        pos += 1\n    parts = []\n    for d, p in reversed(digits):\n        one, five, ten = syms[p]\n        if d == 9:\n            parts.append(one + ten)\n        elif d >= 5:\n            parts.append(five + one * (d - 5))\n        elif d == 4:\n            parts.append(one + five)\n        else:\n            parts.append(one * d)\n    return ''.join(parts)\n"
+      }
+    ],
+    "calls": [
+      "to_roman(1)",
+      "to_roman(3)",
+      "to_roman(4)",
+      "to_roman(5)",
+      "to_roman(9)",
+      "to_roman(14)",
+      "to_roman(40)",
+      "to_roman(49)",
+      "to_roman(90)",
+      "to_roman(400)",
+      "to_roman(444)",
+      "to_roman(944)",
+      "to_roman(1000)",
+      "to_roman(1994)",
+      "to_roman(2024)",
+      "to_roman(3888)",
+      "to_roman(3999)",
+      "to_roman(500)",
+      "to_roman(1666)"
+    ],
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "ms": 8834,
+    "tokens": 1661,
+    "usd": 0.02194
+  },
+  "unique": {
+    "rivals": [
+      {
+        "approach": "Sliding window that stores the last index of each character",
+        "code": "def longest_unique(text: str) -> int:\n    last = {}\n    start = 0\n    best = 0\n    for i, c in enumerate(text):\n        if c in last and last[c] >= start:\n            start = last[c] + 1\n        last[c] = i\n        if i - start + 1 > best:\n            best = i - start + 1\n    return best\n"
+      },
+      {
+        "approach": "Brute force: extend from each start position until a character repeats",
+        "code": "def longest_unique(text: str) -> int:\n    best = 0\n    n = len(text)\n    for i in range(n):\n        seen = set()\n        j = i\n        while j < n and text[j] not in seen:\n            seen.add(text[j])\n            j += 1\n        best = max(best, j - i)\n    return best\n"
+      },
+      {
+        "approach": "Binary search on the length, checking each window with a frequency counter",
+        "code": "from collections import Counter\n\ndef _ok(text, k):\n    if k == 0:\n        return True\n    cnt = Counter(text[:k])\n    if len(cnt) == k:\n        return True\n    for i in range(k, len(text)):\n        cnt[text[i]] += 1\n        o = text[i - k]\n        cnt[o] -= 1\n        if cnt[o] == 0:\n            del cnt[o]\n        if len(cnt) == k:\n            return True\n    return False\n\ndef longest_unique(text: str) -> int:\n    lo, hi = 0, len(text)\n    while lo < hi:\n        mid = (lo + hi + 1) // 2\n        if _ok(text, mid):\n            lo = mid\n        else:\n            hi = mid - 1\n    return lo\n"
+      }
+    ],
+    "calls": [
+      "longest_unique(\"\")",
+      "longest_unique(\"a\")",
+      "longest_unique(\"aaaa\")",
+      "longest_unique(\"abcabcbb\")",
+      "longest_unique(\"bbbbb\")",
+      "longest_unique(\"pwwkew\")",
+      "longest_unique(\"abcdef\")",
+      "longest_unique(\"abba\")",
+      "longest_unique(\"dvdf\")",
+      "longest_unique(\"tmmzuxt\")",
+      "longest_unique(\"  \")",
+      "longest_unique(\"a b c\")",
+      "longest_unique(\"aA\")",
+      "longest_unique(\"abcdeafghij\")",
+      "longest_unique(\"ééa\")",
+      "longest_unique(\"abcdefghijklmnopqrstuvwxyzabc\")",
+      "longest_unique(\"aab\")",
+      "longest_unique(\"xyzzyx\")"
+    ],
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "ms": 9156,
+    "tokens": 1598,
+    "usd": 0.020712
+  },
+  "topk": {
+    "rivals": [
+      {
+        "approach": "Counter then sort by (-count, word), slice k",
+        "code": "from collections import Counter\n\ndef top_words(words: list, k: int) -> list:\n    c = Counter(words)\n    items = sorted(c.items(), key=lambda p: (-p[1], p[0]))\n    if k <= 0:\n        return []\n    return [w for w, _ in items[:k]]\n"
+      },
+      {
+        "approach": "manual dict counting, bucket by count descending, alphabetical within bucket",
+        "code": "def top_words(words: list, k: int) -> list:\n    counts = {}\n    for w in words:\n        counts[w] = counts.get(w, 0) + 1\n    buckets = {}\n    for w, n in counts.items():\n        buckets.setdefault(n, []).append(w)\n    res = []\n    if k <= 0:\n        return res\n    for n in sorted(buckets, reverse=True):\n        for w in sorted(buckets[n]):\n            if len(res) >= k:\n                return res\n            res.append(w)\n    return res\n"
+      },
+      {
+        "approach": "heapq.nsmallest on (-count, word) tuples",
+        "code": "import heapq\n\ndef top_words(words: list, k: int) -> list:\n    counts = {}\n    for w in words:\n        counts[w] = counts.get(w, 0) + 1\n    if k <= 0:\n        return []\n    best = heapq.nsmallest(k, ((-n, w) for w, n in counts.items()))\n    return [w for _, w in best]\n"
+      }
+    ],
+    "calls": [
+      "top_words([], 3)",
+      "top_words(['a'], 1)",
+      "top_words(['a', 'b', 'a'], 1)",
+      "top_words(['a', 'b', 'a'], 2)",
+      "top_words(['b', 'a', 'c'], 2)",
+      "top_words(['b', 'a', 'c'], 3)",
+      "top_words(['b', 'a', 'c'], 5)",
+      "top_words(['x', 'y', 'x', 'y', 'z'], 2)",
+      "top_words(['the', 'day', 'is', 'sunny', 'the', 'the', 'the', 'sunny', 'is', 'is'], 4)",
+      "top_words(['i', 'love', 'leetcode', 'i', 'love', 'coding'], 2)",
+      "top_words(['a', 'a', 'a'], 0)",
+      "top_words(['Apple', 'apple', 'banana', 'Banana'], 4)",
+      "top_words(['dog', 'cat', 'dog', 'cat', 'ant', 'ant', 'bee'], 3)",
+      "top_words(['z', 'z', 'y', 'y', 'x'], 1)",
+      "top_words(['aa', 'a', 'aaa', 'a', 'aa'], 3)",
+      "top_words(['q', 'q', 'q', 'r', 'r', 's'], 2)"
+    ],
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "ms": 9198,
+    "tokens": 1674,
+    "usd": 0.022008
+  },
+  "intervals": {
+    "rivals": [
+      {
+        "approach": "Sort by start, sweep and extend the last merged interval",
+        "code": "def merge(intervals: list) -> list:\n    res = []\n    for s, e in sorted(([a, b] for a, b in intervals), key=lambda p: (p[0], p[1])):\n        if res and s <= res[-1][1]:\n            if e > res[-1][1]:\n                res[-1][1] = e\n        else:\n            res.append([s, e])\n    return res\n"
+      },
+      {
+        "approach": "Event sweep: starts before ends at equal coordinates, count depth",
+        "code": "def merge(intervals: list) -> list:\n    events = []\n    for s, e in intervals:\n        events.append((s, 0))\n        events.append((e, 1))\n    events.sort()\n    res = []\n    depth = 0\n    cur = None\n    for x, t in events:\n        if t == 0:\n            if depth == 0:\n                cur = x\n            depth += 1\n        else:\n            depth -= 1\n            if depth == 0:\n                res.append([cur, x])\n    return res\n"
+      },
+      {
+        "approach": "Repeated pairwise merging until fixpoint, then sort",
+        "code": "def merge(intervals: list) -> list:\n    items = [[a, b] for a, b in intervals]\n    changed = True\n    while changed:\n        changed = False\n        out = []\n        for it in items:\n            for o in out:\n                if it[0] <= o[1] and o[0] <= it[1]:\n                    o[0] = min(o[0], it[0])\n                    o[1] = max(o[1], it[1])\n                    changed = True\n                    break\n            else:\n                out.append(it)\n        items = out\n    items.sort()\n    return items\n"
+      }
+    ],
+    "calls": [
+      "merge([])",
+      "merge([[1, 3]])",
+      "merge([[1, 3], [2, 6], [8, 10], [15, 18]])",
+      "merge([[1, 4], [4, 5]])",
+      "merge([[8, 10], [1, 3], [2, 6]])",
+      "merge([[1, 4], [2, 3]])",
+      "merge([[5, 5], [5, 5]])",
+      "merge([[1, 2], [3, 4]])",
+      "merge([[0, 0], [1, 1], [0, 1]])",
+      "merge([[-5, -1], [-2, 3], [10, 12], [3, 3]])",
+      "merge([[1, 10], [2, 3], [4, 5], [11, 12]])",
+      "merge([[3, 4], [1, 2], [2, 3]])",
+      "merge([[1, 1]])",
+      "merge([[6, 8], [1, 9], [2, 4], [4, 7]])",
+      "merge([[1.5, 2.5], [2.5, 3.0], [4, 5]])",
+      "merge([[1, 2], [1, 2], [1, 2]])"
+    ],
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "ms": 9359,
+    "tokens": 1669,
+    "usd": 0.0217
+  },
+  "slug": {
+    "rivals": [
+      {
+        "approach": "Lowercase the whole string, replace each run of characters outside a-z0-9 with one hyphen using a regex, then strip hyphens from both ends.",
+        "code": "import re\n\ndef slugify(title: str) -> str:\n    s = title.lower()\n    s = re.sub(r'[^a-z0-9]+', '-', s)\n    return s.strip('-')\n"
+      },
+      {
+        "approach": "Scan character by character, remembering whether a separator is pending; emit a hyphen only before the next kept character and only if output is already non-empty.",
+        "code": "def slugify(title: str) -> str:\n    allowed = set('abcdefghijklmnopqrstuvwxyz0123456789')\n    out = []\n    pending = False\n    for ch in title.lower():\n        if ch in allowed:\n            if pending and out:\n                out.append('-')\n            pending = False\n            out.append(ch)\n        else:\n            pending = True\n    return ''.join(out)\n"
+      },
+      {
+        "approach": "Map every disallowed character to a space, split on whitespace to get the kept tokens, and join the tokens with hyphens.",
+        "code": "import string\n\ndef slugify(title: str) -> str:\n    ok = string.ascii_lowercase + string.digits\n    mapped = ''.join(c if c in ok else ' ' for c in title.lower())\n    return '-'.join(mapped.split())\n"
+      }
+    ],
+    "calls": [
+      "slugify('Hello World')",
+      "slugify('')",
+      "slugify('   ')",
+      "slugify('---')",
+      "slugify('  Leading and trailing  ')",
+      "slugify('Multiple   spaces!!!here')",
+      "slugify('C++ & Python 3.14')",
+      "slugify('ALLCAPS')",
+      "slugify('already-a-slug')",
+      "slugify('a')",
+      "slugify('123')",
+      "slugify('Café crème brûlée')",
+      "slugify('__init__.py')",
+      "slugify('tab\\tnew\\nline')",
+      "slugify('a--b__c  d')",
+      "slugify('!@#$%^&*()')",
+      "slugify('日本語 title 2024')",
+      "slugify('-x-')"
+    ],
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "ms": 10870,
+    "tokens": 1786,
+    "usd": 0.024008
+  },
+  "totals": {
+    "rivals": [
+      {
+        "approach": "Single pass with dict.get accumulation into a fresh copy",
+        "code": "def totals(orders: list, result: dict = {}) -> dict:\n    out = dict(result)\n    for customer, amount in orders:\n        if customer in out:\n            out[customer] = out[customer] + amount\n        else:\n            out[customer] = amount\n    return out\n"
+      },
+      {
+        "approach": "Group amounts into lists per customer, then fold each list left to right",
+        "code": "def totals(orders: list, result: dict = {}) -> dict:\n    groups = {}\n    for pair in orders:\n        c, a = pair[0], pair[1]\n        groups.setdefault(c, []).append(a)\n    out = dict(result)\n    for c, amts in groups.items():\n        if c in out:\n            acc = out[c]\n            for a in amts:\n                acc = acc + a\n        else:\n            acc = amts[0]\n            for a in amts[1:]:\n                acc = acc + a\n        out[c] = acc\n    return out\n"
+      },
+      {
+        "approach": "Ordered distinct keys first, then scan orders per key (quadratic but independent)",
+        "code": "def totals(orders: list, result: dict = {}) -> dict:\n    out = dict(result)\n    keys = []\n    for c, _ in orders:\n        if c not in keys:\n            keys.append(c)\n    for k in keys:\n        started = k in out\n        acc = out[k] if started else None\n        for c, a in orders:\n            if c == k:\n                if started:\n                    acc = acc + a\n                else:\n                    acc = a\n                    started = True\n        out[k] = acc\n    return out\n"
+      }
+    ],
+    "calls": [
+      "totals([])",
+      "totals([(\"a\", 5)])",
+      "totals([(\"a\", 5), (\"b\", 3), (\"a\", 2)])",
+      "totals([(\"a\", 5), (\"b\", 3), (\"a\", 2)])",
+      "totals([(\"x\", 0)])",
+      "totals([(\"x\", 1), (\"x\", -1)])",
+      "totals([(\"b\", 1), (\"a\", 2), (\"b\", 3), (\"c\", 4)])",
+      "totals([(\"a\", 0.1), (\"a\", 0.2), (\"a\", 0.3)])",
+      "totals([(1, 10), (2, 20), (1, 30)])",
+      "totals([(\"a\", 1), (\"a\", 1), (\"a\", 1), (\"a\", 1)])",
+      "totals([])",
+      "totals([(\"Alice\", 100), (\"alice\", 50)])",
+      "totals([(\"a\", -5), (\"b\", -7), (\"a\", 2.5)])",
+      "totals([(\"\", 3), (\"\", 4)])",
+      "totals([(\"z\", 10**20), (\"z\", 1)])"
+    ],
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "ms": 14041,
+    "tokens": 2102,
+    "usd": 0.03044
+  }
 }
