@@ -8,7 +8,7 @@ One JSON request per line on stdin, one JSON answer per line on stdout. When std
 closes, every world and checkpoint of this session is removed.
 """
 
-import base64, ctypes, fcntl, json, os, shutil, signal, struct, subprocess, sys, threading, time
+import base64, ctypes, fcntl, json, os, shutil, signal, socket, struct, subprocess, sys, threading, time
 
 DISK, TOP, RUN = "/var/lib/odgra.btrfs", "/w", "/run/odgra"
 CGROUP = "/sys/fs/cgroup"
@@ -24,6 +24,10 @@ ENV = {
     "DEBIAN_FRONTEND": "noninteractive",
     "CI": "1",
 }
+
+
+def address(i):
+    return f"{NET}.{i >> 8}.{i & 255}"
 
 
 def do(*args, **kw):
@@ -146,6 +150,152 @@ def enter(pid, command):
     os.execve("/bin/sh", ["sh", "-c", command], ENV)
 
 
+# ---- what a world talks to ----
+def question(b):
+    """The name a DNS message asks about, and the addresses its answer gives."""
+    def name(i):
+        out, jumped, end = [], False, None
+        for _ in range(64):
+            n = b[i]
+            if n == 0:
+                i += 1
+                break
+            if n & 0xC0 == 0xC0:
+                end = end or i + 2
+                i = (n & 0x3F) << 8 | b[i + 1]
+                continue
+            out.append(b[i + 1 : i + 1 + n].decode("ascii", "replace"))
+            i += 1 + n
+        return ".".join(out).lower(), end or i
+
+    q, an = struct.unpack(">4xHH", b[:8])
+    if q != 1:
+        return None, []
+    host, i = name(12)
+    i += 4
+    ips = []
+    for _ in range(an):
+        _, i = name(i)
+        kind, size = struct.unpack(">H6xH", b[i : i + 10])
+        i += 10
+        if kind == 1 and size == 4:
+            ips.append(socket.inet_ntop(socket.AF_INET, b[i : i + 4]))
+        elif kind == 28 and size == 16:
+            ips.append(socket.inet_ntop(socket.AF_INET6, b[i : i + 16]))
+        i += size
+    return host, ips
+
+
+class Lookout:
+    """Notes, for each world, the names it looks up and the addresses it connects to. Lookups go
+    through a small DNS relay of this keeper; connections are read from the kernel's connection table,
+    so nothing runs inside the world and no program in it can hide from this."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.seen = {}  # world address -> {"names": {name: set of addresses}, "to": set, "old": set}
+        self.up = next(
+            (l.split()[1] for l in open("/etc/resolv.conf") if l.startswith("nameserver")), "1.1.1.1"
+        )
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind((f"{NET}.0.1", 0))
+        self.port = self.sock.getsockname()[1]
+        threading.Thread(target=self.relay, daemon=True).start()
+        threading.Thread(target=self.poll, daemon=True).start()
+
+    def table(self):
+        try:
+            with open("/proc/net/nf_conntrack") as f:
+                lines = f.read().splitlines()
+        except OSError:
+            return
+        for l in lines:
+            p = l.split()
+            if len(p) < 6 or not p[0] == "ipv4":
+                continue
+            kv = {}
+            for x in p:
+                if "=" in x:
+                    k, v = x.split("=", 1)
+                    kv.setdefault(k, v)
+            if kv.get("src", "").startswith(NET + ".") and kv.get("dport") != "53":
+                yield kv["src"], (p[2], kv.get("dst"), int(kv.get("dport", 0)), kv.get("sport"))
+
+    def poll(self):
+        while True:
+            time.sleep(0.25)
+            for src, c in self.table():
+                with self.lock:
+                    x = self.seen.get(src)
+                    if x is not None and c not in x["old"]:
+                        x["to"].add(c[:3])
+
+    def relay(self):
+        while True:
+            try:
+                b, who = self.sock.recvfrom(4096)
+            except OSError:
+                return
+            threading.Thread(target=self.ask, args=(b, who), daemon=True).start()
+
+    def ask(self, b, who):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(5)
+            try:
+                s.sendto(b, (self.up, 53))
+                a = s.recv(4096)
+            except OSError:
+                return
+        self.sock.sendto(a, who)
+        try:
+            host, ips = question(a)
+        except Exception:
+            return
+        with self.lock:
+            x = self.seen.get(who[0])
+            if x is not None and host:
+                x["names"].setdefault(host, set()).update(ips)
+
+    def watch(self, ip):
+        rule = ("-s", f"{ip}/32", "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", f"{NET}.0.1:{self.port}")
+        do("iptables", "-w", "-t", "nat", "-I", "PREROUTING", *rule)
+        with self.lock:
+            self.seen[ip] = {"names": {}, "to": set(), "old": set()}
+        old = {c for src, c in self.table() if src == ip}
+        with self.lock:
+            self.seen[ip]["old"] = old
+            self.seen[ip]["to"] = {c for c in self.seen[ip]["to"] if c not in {o[:3] for o in old}}
+
+    def forget(self, ip):
+        with self.lock:
+            self.seen.pop(ip, None)
+
+    def report(self, ip, clear=False):
+        with self.lock:
+            x = self.seen.get(ip) or {"names": {}, "to": set()}
+            names, to = {k: sorted(v) for k, v in x["names"].items()}, sorted(x["to"])
+            if clear and ip in self.seen:
+                x["names"], x["to"] = {}, set()
+        by = {}
+        for n, ips in names.items():
+            for a in ips:
+                by.setdefault(a, n)
+        hosts = {}
+        for proto, a, port in to:
+            h = hosts.setdefault(a, {"ip": a, "name": by.get(a), "ports": []})
+            if f"{proto}/{port}" not in h["ports"]:
+                h["ports"].append(f"{proto}/{port}")
+        return {"hosts": list(hosts.values()), "names": sorted(names)}
+
+
+def unwatch(ip):
+    """Remove the DNS redirect of a world address, also one left by a keeper that is gone."""
+    r = subprocess.run(["iptables", "-w", "-t", "nat", "-S", "PREROUTING"], capture_output=True, text=True)
+    for l in r.stdout.splitlines():
+        if l.startswith("-A ") and f"-s {ip}/32 " in l and "DNAT" in l:
+            subprocess.run(["iptables", "-w", "-t", "nat", "-D", *l.split()[1:]], capture_output=True)
+
+
 # ---- the keeper ----
 class Keeper:
     def __init__(self):
@@ -156,6 +306,7 @@ class Keeper:
             fcntl.flock(f, fcntl.LOCK_EX)
             self.mount()
             self.network()
+            self.eye = Lookout()
             self.clean()
             self.id = f"{os.getpid()}-{int(time.time())}"
             self.home = f"{TOP}/s/{self.id}"
@@ -254,14 +405,17 @@ class Keeper:
         do("bridge", "link", "set", "dev", n, "isolated", "on")
         for a in (
             ("link", "set", "lo", "up"),
-            ("addr", "add", f"{NET}.{i >> 8}.{i & 255}/16", "dev", "eth0"),
+            ("addr", "add", f"{address(i)}/16", "dev", "eth0"),
             ("link", "set", "eth0", "up"),
             ("route", "add", "default", "via", f"{NET}.0.1"),
         ):
             do("ip", "-n", n, *a)
+        self.eye.watch(address(i))
         return i
 
     def unplug(self, i):
+        unwatch(address(i))
+        self.eye.forget(address(i))
         subprocess.run(["ip", "link", "del", f"og{i}"], capture_output=True)
         subprocess.run(["ip", "netns", "del", f"og{i}"], capture_output=True)
         os.remove(f"{RUN}/net/{i}")
@@ -347,6 +501,10 @@ class Keeper:
             raise RuntimeError("unpacking failed: " + err.decode("utf8", "replace")[-300:])
         return {}
 
+    def net(self, w, clear=False):
+        """Which hosts the world has talked to since it started, or since the last clear."""
+        return self.eye.report(address(self.worlds[w]["net"]), clear)
+
     def kill(self, w):
         x = self.worlds.pop(w, None)
         if x:
@@ -380,7 +538,7 @@ def serve():
 
     def one(q):
         try:
-            if q["op"] not in ("fork", "sh", "save", "feed", "kill", "drop"):
+            if q["op"] not in ("fork", "sh", "save", "feed", "kill", "drop", "net"):
                 raise RuntimeError("no such request")
             say({"id": q["id"], "r": getattr(k, q["op"])(**q["args"])})
         except Exception as e:

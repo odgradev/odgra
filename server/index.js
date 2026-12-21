@@ -1,6 +1,33 @@
 import { DurableObject } from "cloudflare:workers";
 import { ideas, available } from "./ideas.js";
 import { rivals, signatures } from "./rivals.js";
+import * as intel from "../plugin/server/intel.mjs";
+// Intel answers are kept in the edge cache, so the free quotas of the sources last.
+const edge = () => {
+  const key = (k) => new Request("https://intel.odgra.dev/" + encodeURIComponent(k));
+  return {
+    async get(k) {
+      const r = await caches.default.match(key(k));
+      return r ? r.json() : undefined;
+    },
+    async put(k, v, ms) {
+      await caches.default.put(
+        key(k),
+        Response.json(v, { headers: { "Cache-Control": `max-age=${Math.ceil(ms / 1000)}` } }),
+      );
+    },
+  };
+};
+// Calls a day to each keyed source, kept under its free plan. QUOTA_<SOURCE> in the settings changes one.
+const QUOTA = {
+  socket: 2, // 100 of its quota units a call
+  virustotal: 450,
+  urlscan: 900,
+  gitguardian: 300,
+  abuseipdb: 900,
+  vulners: 500,
+};
+const list = (x, max) => Array.isArray(x) && x.length > 0 && x.length <= max;
 const json = (o, status = 200) =>
   Response.json(o, {
     status,
@@ -64,7 +91,59 @@ export default {
             day() + (env.IP_SALT || "odgra") + (req.headers.get("CF-Connecting-IP") || "local"),
           )
         ).slice(0, 16);
-      if (p[1] === "health") return json({ ok: true, ai: available(env) });
+      if (p[1] === "health")
+        return json({
+          ok: true,
+          ai: available(env),
+          intel: intel.SOURCES.filter((s) => !s.key || env[s.key]).map((s) => s.id),
+        });
+      if (p[1] === "intel" && p.length === 3) {
+        // The plugin asks here, so the keys of the intel sources stay on the server.
+        if (req.method !== "POST") return oops(405, "method not allowed");
+        const kind = p[2],
+          b = await body(req, kind === "secrets" ? 4 << 20 : LIMIT),
+          opts = {
+            cache: edge(),
+            allow: (src) =>
+              !(src in QUOTA) ||
+              hub.spend(
+                "source:" + src,
+                +env["QUOTA_" + src.toUpperCase().replace(/\W/g, "_")] || QUOTA[src],
+              ),
+          };
+        let r;
+        if (kind === "vulns" && list(b.ids, 60) && b.ids.every((x) => typeof x === "string"))
+          r = () => intel.vulns(env, b.ids, opts);
+        else if (
+          kind === "packages" &&
+          ["npm", "pip"].includes(b.kind) &&
+          list(b.packages, 200) &&
+          b.packages.every((x) => typeof x?.name === "string" && typeof x?.version === "string")
+        )
+          r = () =>
+            intel.packages(env, b.kind, b.packages, {
+              ...opts,
+              deep: !!b.deep,
+              only: Array.isArray(b.only) ? b.only.filter((w) => typeof w === "string") : undefined,
+              vt: Math.min(4, +b.vt || 4),
+            });
+        else if (
+          kind === "hosts" &&
+          list(b.hosts, 40) &&
+          b.hosts.every((x) => typeof x === "string")
+        )
+          r = () => intel.hosts(env, b.hosts, opts);
+        else if (
+          kind === "secrets" &&
+          list(b.files, 100) &&
+          b.files.every((x) => typeof x?.filename === "string" && typeof x?.document === "string")
+        )
+          r = () => intel.secrets(env, b.files, opts);
+        else return oops(400, "bad intel request");
+        if (!(await hub.spend("intel:" + ip, +env.INTEL_PER_IP_DAY || 400)))
+          return oops(429, "daily intel limit reached");
+        return json(await r());
+      }
       if (p[1] === "live" && req.method === "GET") return json(await hub.list());
       if (p[1] === "links") {
         // links are encrypted before upload; the server never has the key

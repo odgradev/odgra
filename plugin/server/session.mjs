@@ -7,6 +7,8 @@ import os from "node:os";
 import { NodeOdgra, load } from "./node-engine.mjs";
 import { upgrade } from "./upgrade.mjs";
 import { runtime } from "./runtime.mjs";
+import { GitHub, shapes, repoOf, token } from "./github.mjs";
+import { Lookout } from "./lookout.mjs";
 const { diffFiles } = await load("diff.js"),
   S = await load("share.js"),
   arena = await load("arena.js"),
@@ -590,6 +592,81 @@ export class Session {
       seen.set(root + "|" + f, sha(got[f]));
     }
     return `You are now in world ${world}. Written to the project: ${todo.map((x) => x[0]).join(", ")}`;
+  }
+
+  // ---- a pull request from a world ----
+  async pr({ world, files, title, body, repo, base, draft, project }) {
+    await this.ready();
+    const n = this.node(world),
+      root = this.project(project),
+      list = [...new Set(files.map(slash))];
+    for (const f of list) if (!this.good(f)) throw Error(`${f} is not a file Odgra sends anywhere`);
+    if (!repo) {
+      let url = "";
+      try {
+        url = spawnSync("git", ["-C", root, "remote", "get-url", "origin"], {
+          encoding: "utf8",
+        }).stdout;
+      } catch {}
+      repo = repoOf(url);
+      if (!repo)
+        throw Error("the project has no GitHub remote named origin. Give repo as owner/name");
+    }
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw Error("repo must be owner/name");
+    const got = await this.visit(world, async (w) => {
+      const o = {};
+      for (const f of list) {
+        const b = await bytes(w, f, 20 << 20);
+        if (b === undefined) throw Error(`${f} does not exist in /work of world ${world}`);
+        if (b === null) throw Error(`${f} is too large`);
+        o[f] = Buffer.from(b, "base64");
+      }
+      return o;
+    });
+    // Leaked keys are looked for before anything leaves: by shape here, and by GitGuardian.
+    const docs = Object.entries(got)
+        .filter(([, b]) => !b.includes(0))
+        .map(([filename, b]) => ({ filename, document: b.toString("utf8") })),
+      L = (this.lookout ??= new Lookout(this.site)),
+      gg = await L.ask("secrets", { files: docs }).catch(() => ({ found: null })),
+      found = [...shapes(docs), ...(gg.found || [])].filter(
+        (x, i, a) => a.findIndex((y) => y.file === x.file && y.line === x.line) === i,
+      );
+    if (found.length)
+      throw Error(
+        `no pull request: these files hold what looks like keys or passwords. Remove them, then try again.\n${found.map((x) => `  ${x.file}${x.line ? ` line ${x.line}` : ""}: ${x.kind}${x.valid ? " (still valid)" : ""}`).join("\n")}`,
+      );
+    const t = token();
+    if (!t)
+      throw Error(
+        "no GitHub token. Set GITHUB_TOKEN, with Contents and Pull requests write access to the repository, or sign in with gh auth login",
+      );
+    const steps = [];
+    for (let x = n; x; x = this.nodes[x.parent]) steps.unshift(x);
+    const story = steps
+        .filter((x) => x.parent !== undefined && x.parent !== null)
+        .map((x) => `- ${x.label}${x.status === "ok" ? "" : ` (${x.status})`}`)
+        .join("\n"),
+      text = `${body ? body.trim() + "\n\n" : ""}### How this was made\n\nIn a copy of the project on [Odgra](https://github.com/odgradev/odgra), world ${world}:\n\n${story || "- the files as they were put in"}${n.out && !shapes([{ filename: "output", document: n.out }]).length ? `\n\nLast output there:\n\n\`\`\`\n${cut(n.out, 3000).replace(/\`\`\`/g, "\`\`\u200b\`")}\n\`\`\`` : ""}\n\nChecked for leaked keys${gg.found ? " with GitGuardian and" : ""} by key shapes before sending.`,
+      branch = `odgra/${
+        String(title)
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 40) || "change"
+      }-${Date.now().toString(36)}`;
+    const r = await new GitHub(t).open({
+      repo,
+      base,
+      branch,
+      title,
+      body: text,
+      files: got,
+      draft,
+    });
+    if (r.same)
+      return `Nothing to propose: the files of world ${world} are the same as on ${r.base}.`;
+    return `Opened pull request #${r.number} on ${repo}: ${r.url}\nBranch ${r.branch} into ${r.base}, ${list.length} file${list.length > 1 ? "s" : ""}: ${list.join(", ")}. The project on this computer was not changed.`;
   }
 
   // ---- the worst day, and who broke it ----

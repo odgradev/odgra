@@ -1,6 +1,107 @@
 // Vulnerable packages: find them, try the fixes in separate worlds, and let the project's own tests decide.
 import { Advisories, order, line, each } from "./advisories.mjs";
 import { npm, pip, q, SAFE, tail, bench, judge, Road, preview, malware } from "./packages.mjs";
+import { Lookout } from "./lookout.mjs";
+
+// ---- what the security world knows beyond OSV.dev ----
+// Socket.dev reads the code of each version. Known malware in OSV.dev stops an upgrade already; this also
+// stops it for code that Socket finds hostile before any advisory is written. One call, the direct
+// packages first, because its free quota is small.
+export async function hostile(L, kind, pairs, direct = []) {
+  const first = new Set(direct),
+    pick = [...pairs].sort((a, b) => first.has(b[0]) - first.has(a[0])).slice(0, 100),
+    r = await L.ask("packages", {
+      kind,
+      packages: pick.map(([name, version]) => ({ name, version })),
+      only: ["socket"],
+    }).catch(() => null),
+    bad = Object.entries(r?.packages || {}).filter(([, v]) => v.socket?.hostile);
+  if (!bad.length) return null;
+  return `STOPPED before installing anything: Socket.dev found hostile code in ${bad.length > 1 ? "these packages" : "this package"}:\n\n${bad
+    .map(([k, v]) => `${k}: ${v.socket.alerts.filter((x) => !/cve/i.test(x)).join(", ")}`)
+    .join(
+      "\n",
+    )}\n\nTell the user now. If it was ever installed on their computer, passwords and keys there may have been stolen.`;
+}
+// Attacked in the wild (CISA KEV), public exploit code (Vulners) and severity (NVD), for each hole.
+export async function exploited(L, holes) {
+  const cves = [...new Set(holes.flatMap((h) => h.cves))];
+  if (!cves.length) return [];
+  const r = await L.vulns(cves).catch(() => null);
+  for (const h of holes) {
+    const known = h.cves.map((c) => r?.cves?.[c]).filter(Boolean);
+    h.kev = known.some((x) => x.kev);
+    h.ransomware = known.some((x) => x.kev?.ransomware);
+    h.exploits = Math.max(0, ...known.map((x) => x.vulners?.exploits || 0));
+    const s = known.map((x) => x.nvd?.score).filter((x) => typeof x === "number");
+    h.cvss = s.length ? Math.max(...s) : null;
+  }
+  return r?.sources || [];
+}
+// Which hosts a world talked to since it started. Only the laptop machine can tell.
+const heard = (w) => w.call("net").catch(() => null);
+// Package registries and code hosts that installs are expected to reach.
+const HOME = {
+  npm: /(^|\.)(npmjs\.org|npmjs\.com|yarnpkg\.com|github\.com|githubusercontent\.com|nodejs\.org)$/,
+  pip: /(^|\.)(pypi\.org|pythonhosted\.org|github\.com|githubusercontent\.com|python\.org)$/,
+};
+// The hosts that installing talked to beyond the registries, and what the security world knows of them.
+export async function wires(L, kind, notes) {
+  const out = new Map();
+  for (const n of notes.filter(Boolean))
+    for (const h of n.hosts) {
+      const k = h.name || h.ip;
+      if (!HOME[kind].test(k)) out.set(k, [...new Set([...(out.get(k) || []), ...h.ports])]);
+    }
+  if (!notes.some(Boolean)) return { line: "", alarm: [] };
+  if (!out.size)
+    return { line: "While installing, the packages reached only their registries.", alarm: [] };
+  const r = await L.ask("hosts", { hosts: [...out.keys()].slice(0, 40) }).catch(() => null),
+    alarm = Object.entries(r?.hosts || {})
+      .filter(([, v]) => v.bad)
+      .map(([h, v]) => `installing reached ${h}, known as hostile: ${v.bad.join("; ")}`);
+  return {
+    line: `While installing, the packages also reached: ${[...out].map(([h, p]) => `${h} (${p.join(", ")})`).join(", ")}${r ? ` (checked with ${r.sources.join(", ") || "no source"})` : ""}.`,
+    alarm,
+  };
+}
+// Who stands behind the versions an upgrade brings in, and whether anything is wrong with their files.
+export async function origins(L, kind, list) {
+  const r = await L.packages(
+      kind,
+      list.map((p) => ({ name: p.name, version: p.version })),
+      { deep: true, vt: 4 },
+    ).catch(() => null),
+    lines = [],
+    alarm = [];
+  for (const [k, v] of Object.entries(r?.packages || {})) {
+    const bits = [];
+    if (v.provenance) bits.push(`signed build provenance from ${v.repo || "its repository"}`);
+    else if (v.repo) bits.push(`no signed build provenance (source ${v.repo})`);
+    if (v.scorecard)
+      bits.push(
+        `OpenSSF Scorecard ${v.scorecard.score}/10${v.scorecard.weak.length ? ` (weak: ${v.scorecard.weak.join(", ")})` : ""}`,
+      );
+    const risky = (v.socket?.alerts || []).filter((x) => !/cve/i.test(x));
+    if (risky.length) bits.push(`Socket.dev: ${risky.join(", ")}`);
+    const scans = v.virustotal || [];
+    if (scans.some((x) => x.malicious > 0))
+      alarm.push(
+        `${k}: ${scans.map((x) => `${x.malicious} of ${x.engines} antivirus engines flag ${x.file}`).join("; ")}`,
+      );
+    else if (scans.some((x) => x.engines))
+      bits.push(
+        `files clean on VirusTotal (${Math.max(...scans.map((x) => x.engines || 0))} engines)`,
+      );
+    if (v.malwarebazaar?.length)
+      alarm.push(
+        `${k}: MalwareBazaar knows ${v.malwarebazaar.map((x) => x.file).join(", ")} as malware`,
+      );
+    if (v.socket?.hostile) alarm.push(`${k}: Socket.dev finds hostile code (${risky.join(", ")})`);
+    if (bits.length) lines.push(`  ${k}: ${bits.join("; ")}`);
+  }
+  return { lines, alarm, sources: r?.sources || [], failed: Object.keys(r?.failed || {}) };
+}
 
 // ---- the plan ----
 export const together = (changes) => {
@@ -19,8 +120,14 @@ const words = (c) =>
     ...(c.update || []).map((n) => `${n} refreshed`),
     ...Object.entries(c.override || {}).map(([n, v]) => `${n} forced to ${v}`),
   ].join(", ");
+const NAMES = { "cisa-kev": "CISA KEV", nvd: "NVD", vulners: "Vulners" };
 const LEVELS = ["unrated", "low", "moderate", "high", "critical"];
-const urgent = (a, b) => (b.odds ?? -1) - (a.odds ?? -1) || b.level - a.level;
+// Attacked in the wild first, then with public exploit code, then by the odds of an attack and severity.
+const urgent = (a, b) =>
+  !!b.kev - !!a.kev ||
+  (b.exploits > 0) - (a.exploits > 0) ||
+  (b.odds ?? -1) - (a.odds ?? -1) ||
+  b.level - a.level;
 
 // Vulnerable packages grouped by name, the ones most likely to be attacked first.
 function group(list, A) {
@@ -50,6 +157,9 @@ const rank = (g) => {
   const o = g.holes.map((h) => h.odds).filter((x) => x !== null && x !== undefined);
   g.odds = o.length ? Math.max(...o) : null;
   g.level = Math.max(...g.holes.map((h) => h.level));
+  g.kev = g.holes.some((h) => h.kev);
+  g.cvss = Math.max(0, ...g.holes.map((h) => h.cvss || 0)) || null;
+  g.exploits = Math.max(0, ...g.holes.map((h) => h.exploits || 0));
   return g;
 };
 
@@ -87,18 +197,21 @@ export async function upgrade(s, { check, folder = "", kind, packages, seconds }
       `there is no ${kind === "npm" ? "package.json" : "requirements.txt"} in ${home}. Put the project in first, or name its folder`,
     );
   const M = kind === "npm" ? npm : pip,
-    A = new Advisories(kind);
+    A = new Advisories(kind),
+    L = (s.lookout ??= new Lookout(s.site));
 
   // Malware runs while it is being installed, so everything is looked up before anything is installed.
   const first = await s.visit(start, (w) => preview(M, box(w))),
-    evil = await malware(A, first.pairs);
+    evil = (await malware(A, first.pairs)) || (await hostile(L, kind, first.pairs, first.direct));
   if (evil) return evil;
 
   // The project as it is, installed, as a world of its own.
+  let talked = null;
   const { n: base } = await s.step("install packages", async (w) => {
     const c = box(w);
     if (first.lock) await c.write("package-lock.json", first.lock);
     await c.must(M.install, 300);
+    talked = await heard(w);
   });
   const survey = async (w) => {
       const r = await M.list(box(w));
@@ -114,7 +227,8 @@ export async function upgrade(s, { check, folder = "", kind, packages, seconds }
   });
   // A broken upgrade often makes tests hang. No need to wait much longer than they normally take.
   if (now.check?.ms) seconds = Math.min(seconds, Math.max(30, Math.ceil(now.check.ms / 125)));
-  await A.scores(now.bad.flatMap((g) => g.holes));
+  const holes = now.bad.flatMap((g) => g.holes);
+  const [, seen] = await Promise.all([A.scores(holes), exploited(L, holes)]);
   let items = now.bad.map(rank).sort(urgent);
   const total = weigh(items),
     hidden = now.hidden
@@ -126,9 +240,22 @@ export async function upgrade(s, { check, folder = "", kind, packages, seconds }
       : "";
   if (!items.length)
     return `No known vulnerabilities in ${count} (OSV.dev).${hidden}${more} You are in world ${s.at}.`;
-  const row = (g) =>
-      `${g.name} ${g.versions.join(", ")}${g.direct ? "" : ` (inside ${g.via.slice(0, 3).join(", ") || "another package"})`}${g.dev && kind === "npm" ? " [development only]" : ""}: ${LEVELS[g.level]}, ${g.holes.length} known hole${g.holes.length > 1 ? "s" : ""}${g.odds === null ? "" : `, ${g.odds < 0.001 ? "under 0.1" : (g.odds * 100).toFixed(1)}% chance of attacks within 30 days`}\n  ${[...g.holes].sort(urgent)[0].title} (${[...g.holes].sort(urgent)[0].ids[0]})`,
-    table = `${total} known hole${total > 1 ? "s" : ""} in ${items.length} of ${count}, most urgent first:\n\n${items.slice(0, 25).map(row).join("\n")}${items.length > 25 ? `\nand ${items.length - 25} more` : ""}${hidden || more ? "\n" + (hidden + more).trim() : ""}`;
+  const row = (g) => {
+      const top = [...g.holes].sort(urgent)[0],
+        facts = [
+          LEVELS[g.level] + (g.cvss ? ` (CVSS ${g.cvss})` : ""),
+          `${g.holes.length} known hole${g.holes.length > 1 ? "s" : ""}`,
+          g.kev
+            ? `ATTACKED IN THE WILD (CISA KEV${g.holes.some((h) => h.ransomware) ? ", used by ransomware" : ""})`
+            : "",
+          g.exploits ? `${g.exploits} public exploit${g.exploits > 1 ? "s" : ""}` : "",
+          g.odds === null
+            ? ""
+            : `${g.odds < 0.001 ? "under 0.1" : (g.odds * 100).toFixed(1)}% chance of attacks within 30 days`,
+        ].filter(Boolean);
+      return `${g.name} ${g.versions.join(", ")}${g.direct ? "" : ` (inside ${g.via.slice(0, 3).join(", ") || "another package"})`}${g.dev && kind === "npm" ? " [development only]" : ""}: ${facts.join(", ")}\n  ${top.title} (${top.ids[0]})`;
+    },
+    table = `${total} known hole${total > 1 ? "s" : ""} in ${items.length} of ${count}, most urgent first (${["OSV.dev", "EPSS", ...seen.map((x) => NAMES[x] || x)].join(", ")}):\n\n${items.slice(0, 25).map(row).join("\n")}${items.length > 25 ? `\nand ${items.length - 25} more` : ""}${hidden || more ? "\n" + (hidden + more).trim() : ""}`;
   if (packages?.length) items = items.filter((g) => packages.includes(g.name));
   if (!items.length) return `${table}\n\nNone of the packages you named has a known hole.`;
   if (!check)
@@ -190,6 +317,7 @@ export async function upgrade(s, { check, folder = "", kind, packages, seconds }
           road.share(async () => {
             const c = box(w);
             await M.apply(c, change);
+            t.talked = await heard(w);
             const r = await survey(w);
             Object.assign(
               t,
@@ -368,7 +496,15 @@ export async function upgrade(s, { check, folder = "", kind, packages, seconds }
         (kind === "npm" && (await s.visit(win.n.id, (w) => box(w).read("package.json")))) || "{}",
       ).overrides || {},
     );
+  const fresh = [...new Map(mine.map((p) => [p.name + "@" + p.version, p])).values()].slice(0, 20),
+    supply =
+      fresh.length && left() > 30
+        ? await origins(L, kind, fresh)
+        : { lines: [], alarm: [], sources: [], failed: [] };
+  const wire = await wires(L, kind, [talked, win.talked]);
   const lines = [
+    ...supply.alarm.map((x) => `DANGER: ${x}`),
+    ...wire.alarm.map((x) => `DANGER: ${x}`),
     `World ${win.n.id} passes the check with ${win.left} of ${total} known holes left.`,
     direct.length ? `Changed: ${direct.join(", ")}` : "",
     moved.length > direct.length
@@ -384,6 +520,10 @@ export async function upgrade(s, { check, folder = "", kind, packages, seconds }
       : asked && asked === new Set(mine.map((p) => p.name)).size
         ? "The check does use every upgraded package: it fails when one is deleted."
         : "",
+    wire.line,
+    supply.lines.length
+      ? `Where the new versions come from (${supply.sources.join(", ")}${supply.failed.length ? `; not answering: ${supply.failed.join(", ")}` : ""}):\n${supply.lines.join("\n")}`
+      : "",
   ].filter(Boolean);
-  return `${table}\n\n${lines.join("\n")}\n${cost}${why}${next(win.n.id)}${none}\n\nYou are still in world ${s.at}. To take the result, call keep with world ${win.n.id} and save ${JSON.stringify(names)}. Then the user runs ${kind === "npm" ? "npm install" : "pip install -r requirements.txt"} in the real project.`;
+  return `${table}\n\n${lines.join("\n")}\n${cost}${why}${next(win.n.id)}${none}\n\nYou are still in world ${s.at}. ${supply.alarm.length || wire.alarm.length ? "Do not keep it before the user has seen the DANGER lines. " : ""}To take the result, call keep with world ${win.n.id} and save ${JSON.stringify(names)}. Then the user runs ${kind === "npm" ? "npm install" : "pip install -r requirements.txt"} in the real project.`;
 }

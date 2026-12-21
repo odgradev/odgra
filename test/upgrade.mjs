@@ -12,7 +12,11 @@ await Promise.all([
         JSON.stringify(
           {
             name: "blog",
-            scripts: { test: "node --test" },
+            scripts: {
+              test: "node --test",
+              // a host beyond the registry, which the report must name
+              postinstall: "curl -s -m 5 -o /dev/null https://example.com || true",
+            },
             dependencies: {
               express: "4.17.1",
               lodash: "^4.17.15",
@@ -43,6 +47,11 @@ await Promise.all([
       );
       r = await T("upgrade", { check: "npm test" });
       ok("npm: finds a world that passes", world(r) > 0, r);
+      ok(
+        "npm: names the hosts installing reached",
+        /While installing, the packages also reached: example\.com \(tcp\/443\)/.test(r),
+        r,
+      );
       ok(
         "npm: names the upgrade that breaks it",
         /break the project:\s+marked/.test(r) &&

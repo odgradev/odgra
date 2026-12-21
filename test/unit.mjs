@@ -518,4 +518,429 @@ for (let n = 2; n < 20; n++)
   assert.equal((await go(world("e", 2, 10000), { normal: 200 })).ok, true);
   assert.equal((await go(world("f", 2, 300), { normal: 200 })).ok, false);
 }
+{
+  // Intel: each source is read from its own answer shape, cached, and skipped once it fails.
+  const intel = await import("../plugin/server/intel.mjs");
+  const calls = [];
+  const res = (status, body) =>
+    new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+  const fake = (routes) => async (url, init) => {
+    calls.push(url);
+    for (const [part, answer] of routes) if (url.includes(part)) return answer(url, init);
+    return res(404, {});
+  };
+  const env = {
+    NVD_API_KEY: "n",
+    VULNERS_API_KEY: "v",
+    SOCKET_API_KEY: "s",
+    OTX_API_KEY: "o",
+    ABUSEIPDB_API_KEY: "a",
+    ABUSECH_AUTH_KEY: "b",
+    URLSCAN_API_KEY: "u",
+    GITGUARDIAN_API_KEY: "g",
+  };
+  const kev = {
+    vulnerabilities: [
+      {
+        cveID: "CVE-2021-44228",
+        dateAdded: "2021-12-10",
+        dueDate: "2021-12-24",
+        knownRansomwareCampaignUse: "Known",
+        vulnerabilityName: "Log4j",
+      },
+    ],
+  };
+  let cache = intel.memory();
+  const v = await intel.vulns(env, ["CVE-2021-44228", "CVE-2020-0001", "nope"], {
+    cache,
+    fetch: fake([
+      ["kev-data", () => res(200, kev)],
+      [
+        "nvd.nist.gov",
+        (u) =>
+          u.endsWith("44228")
+            ? res(200, {
+                vulnerabilities: [
+                  {
+                    cve: {
+                      metrics: {
+                        cvssMetricV31: [
+                          {
+                            cvssData: {
+                              baseScore: 10,
+                              baseSeverity: "CRITICAL",
+                              vectorString: "V",
+                            },
+                          },
+                        ],
+                      },
+                      weaknesses: [
+                        { description: [{ value: "CWE-917" }, { value: "NVD-CWE-noinfo" }] },
+                      ],
+                    },
+                  },
+                ],
+              })
+            : res(503, {}),
+      ],
+      [
+        "vulners.com",
+        () =>
+          res(200, {
+            data: {
+              documents: {
+                "CVE-2021-44228": {
+                  enchantments: { exploitation: { wildExploitedSources: [{ type: "cisa_kev" }] } },
+                },
+              },
+              references: { "CVE-2021-44228": { exploitdb: [1, 2], metasploit: [3], nessus: [4] } },
+            },
+          }),
+      ],
+    ]),
+  });
+  assert.deepEqual(Object.keys(v.cves), ["CVE-2021-44228", "CVE-2020-0001"]);
+  assert.equal(v.cves["CVE-2021-44228"].kev.ransomware, true);
+  assert.deepEqual(v.cves["CVE-2021-44228"].nvd.cwe, ["CWE-917"]);
+  assert.deepEqual(v.cves["CVE-2021-44228"].vulners, { exploits: 3, wild: ["cisa_kev"] });
+  assert.match(v.failed.nvd, /503/);
+  // the second ask is answered from the cache
+  calls.length = 0;
+  await intel.vulns(env, ["CVE-2021-44228"], { cache, fetch: fake([]) });
+  assert.deepEqual(calls, []);
+
+  const sock =
+    JSON.stringify({
+      namespace: "scope",
+      name: "Bad",
+      version: "1.0.0",
+      score: { overall: 0, supplyChain: 0.1 },
+      alerts: [
+        { type: "malware", severity: "critical" },
+        { type: "networkAccess", severity: "middle" },
+        { type: "unpopular", severity: "low" },
+      ],
+    }) + "\n{garbage\n";
+  const p = await intel.packages(
+    env,
+    "npm",
+    [
+      { name: "@scope/bad", version: "1.0.0" },
+      { name: "good", version: "2.0.0" },
+    ],
+    {
+      cache: intel.memory(),
+      fetch: fake([
+        ["api.socket.dev", () => res(200, sock)],
+        [
+          "packages/good/versions",
+          () =>
+            res(200, {
+              relatedProjects: [
+                { relationType: "SOURCE_REPO", projectKey: { id: "github.com/x/good" } },
+              ],
+              slsaProvenances: [{ verified: true }],
+              publishedAt: "2026-01-01T00:00:00Z",
+            }),
+        ],
+        [
+          "projects/github.com",
+          () =>
+            res(200, {
+              scorecard: {
+                overallScore: 7.5,
+                date: "d",
+                checks: [
+                  { name: "Fuzzing", score: 0 },
+                  { name: "Maintained", score: 10 },
+                  { name: "Unknown", score: -1 },
+                ],
+              },
+            }),
+        ],
+      ]),
+    },
+  );
+  assert.deepEqual(p.packages["@scope/bad@1.0.0"].socket, {
+    score: 0,
+    supplyChain: 0.1,
+    hostile: true,
+    alerts: ["malware:critical", "networkAccess:middle"],
+  });
+  assert.equal(p.packages["good@2.0.0"].provenance, true);
+  assert.deepEqual(p.packages["good@2.0.0"].scorecard, {
+    score: 7.5,
+    date: "d",
+    weak: ["Fuzzing"],
+  });
+
+  const h = await intel.hosts(env, ["GitHub.com.", "6.6.6.6", "evil.example", "not a host"], {
+    cache: intel.memory(),
+    fetch: fake([
+      [
+        "otx.alienvault.com",
+        (u) =>
+          res(
+            200,
+            u.includes("github")
+              ? { pulse_info: { count: 40 }, validation: [{ source: "whitelist" }] }
+              : { pulse_info: { count: 1 } },
+          ),
+      ],
+      [
+        "abuseipdb",
+        () => res(200, { data: { abuseConfidenceScore: 90, totalReports: 9, isTor: false } }),
+      ],
+      [
+        "threatfox",
+        (u, i) =>
+          res(
+            200,
+            JSON.parse(i.body).search_term === "evil.example"
+              ? { query_status: "ok", data: [{ malware_printable: "ClearFake" }] }
+              : { query_status: "no_result" },
+          ),
+      ],
+      [
+        "urlhaus",
+        () => res(200, { query_status: "ok", url_count: "500", urls: [{ url_status: "online" }] }),
+      ],
+      ["urlscan.io", () => res(200, { results: [] })],
+    ]),
+  });
+  assert.deepEqual(Object.keys(h.hosts), ["github.com", "6.6.6.6", "evil.example"]);
+  assert.equal(h.hosts["github.com"].bad, null);
+  assert.deepEqual(h.hosts["6.6.6.6"].bad, [
+    "URLhaus: 1 malware URLs online",
+    "AbuseIPDB: 90% abuse confidence",
+  ]);
+  assert.equal(h.hosts["evil.example"].bad[0], "ThreatFox: ClearFake");
+
+  const s = await intel.secrets(env, [{ filename: "a.py", document: "k = 1\n" }], {
+    fetch: fake([
+      [
+        "gitguardian",
+        () =>
+          res(200, [
+            {
+              policy_breaks: [
+                {
+                  type: "AWS Keys",
+                  validity: "valid",
+                  matches: [{ line_start: 4, match: "AKIA" }, { line_start: 2 }],
+                },
+              ],
+            },
+          ]),
+      ],
+    ]),
+  });
+  assert.deepEqual(s.found, [{ file: "a.py", kind: "AWS Keys", line: 2, valid: true }]);
+  assert.equal(JSON.stringify(s).includes("AKIA"), false);
+  assert.equal((await intel.secrets({}, [{ filename: "a", document: "b" }])).found, null);
+}
+{
+  // Upgrade asks the lookout: Socket stops hostile code, KEV and exploits order the holes.
+  const { hostile, exploited, origins } = await import("../plugin/server/upgrade.mjs");
+  const asked = [];
+  const L = {
+    async ask(kind, b) {
+      asked.push(b);
+      return {
+        packages: {
+          "evil@1.0.0": {
+            socket: { hostile: true, alerts: ["malware:critical", "criticalCVE:critical"] },
+          },
+        },
+        sources: ["socket"],
+      };
+    },
+    async vulns(ids) {
+      return {
+        cves: {
+          "CVE-1": { kev: { ransomware: true }, nvd: { score: 9.8 }, vulners: { exploits: 3 } },
+        },
+        sources: ["cisa-kev", "nvd"],
+      };
+    },
+    async packages() {
+      return {
+        packages: {
+          "a@2.0.0": {
+            repo: "github.com/x/a",
+            provenance: true,
+            scorecard: { score: 8, weak: [] },
+            virustotal: [{ file: "a.tgz", malicious: 0, engines: 70 }],
+          },
+          "b@1.0.0": {
+            socket: { hostile: false, alerts: ["installScripts:high", "cve:high"] },
+            virustotal: [{ file: "b.tgz", malicious: 5, engines: 70 }],
+          },
+        },
+        sources: ["deps.dev"],
+      };
+    },
+  };
+  const stop = await hostile(
+    L,
+    "npm",
+    [
+      ["x", "1"],
+      ["evil", "1.0.0"],
+    ],
+    ["evil"],
+  );
+  assert.match(stop, /^STOPPED/);
+  assert.match(stop, /evil@1.0.0: malware:critical\n/);
+  assert.deepEqual(asked[0].packages[0], { name: "evil", version: "1.0.0" });
+  assert.equal(
+    await hostile(
+      {
+        ask: async () => {
+          throw Error("down");
+        },
+      },
+      "npm",
+      [["x", "1"]],
+    ),
+    null,
+  );
+  const holes = [{ cves: ["CVE-1"] }, { cves: [] }];
+  assert.deepEqual(await exploited(L, holes), ["cisa-kev", "nvd"]);
+  assert.deepEqual(holes[0], {
+    cves: ["CVE-1"],
+    kev: true,
+    ransomware: true,
+    exploits: 3,
+    cvss: 9.8,
+  });
+  assert.deepEqual(holes[1].kev, false);
+  const o = await origins(L, "npm", [{ name: "a", version: "2.0.0" }]);
+  assert.deepEqual(o.alarm, ["b@1.0.0: 5 of 70 antivirus engines flag b.tgz"]);
+  assert.match(
+    o.lines[0],
+    /signed build provenance from github.com\/x\/a; OpenSSF Scorecard 8\/10; files clean on VirusTotal \(70 engines\)/,
+  );
+  assert.match(o.lines[1], /Socket.dev: installScripts:high$/);
+}
+{
+  // Hosts reached while installing: registries are expected, the rest is looked up.
+  const { wires } = await import("../plugin/server/upgrade.mjs");
+  let asked;
+  const L = {
+    async ask(kind, b) {
+      asked = b.hosts;
+      return {
+        hosts: { "evil.example": { bad: ["ThreatFox: ClearFake"] }, "6.6.6.6": { bad: null } },
+        sources: ["threatfox"],
+      };
+    },
+  };
+  const n1 = {
+      hosts: [
+        { ip: "104.16.4.34", name: "registry.npmjs.org", ports: ["tcp/443"] },
+        { ip: "1.2.3.4", name: "evil.example", ports: ["tcp/443"] },
+      ],
+    },
+    n2 = {
+      hosts: [
+        { ip: "6.6.6.6", name: null, ports: ["tcp/8080"] },
+        { ip: "1.2.3.4", name: "evil.example", ports: ["tcp/80"] },
+      ],
+    };
+  const w = await wires(L, "npm", [n1, n2]);
+  assert.deepEqual(asked, ["evil.example", "6.6.6.6"]);
+  assert.equal(
+    w.line,
+    "While installing, the packages also reached: evil.example (tcp/443, tcp/80), 6.6.6.6 (tcp/8080) (checked with threatfox).",
+  );
+  assert.deepEqual(w.alarm, [
+    "installing reached evil.example, known as hostile: ThreatFox: ClearFake",
+  ]);
+  assert.equal(
+    (await wires(L, "npm", [n1.hosts.slice(0, 1) && { hosts: n1.hosts.slice(0, 1) }])).line,
+    "While installing, the packages reached only their registries.",
+  );
+  assert.deepEqual(await wires(L, "pip", [null, null]), { line: "", alarm: [] });
+}
+{
+  // Pull requests: key shapes, remotes, and the order of GitHub calls.
+  const { shapes, repoOf, GitHub } = await import("../plugin/server/github.mjs");
+  assert.deepEqual(
+    shapes([
+      {
+        filename: "a.py",
+        document: 'x = 1\nk = "AKIA' + 'QX7RZ2M4KD9WPL3T"\n-----BEGIN OPENSSH PRIVATE KEY-----',
+      },
+    ]),
+    [
+      { file: "a.py", kind: "AWS access key", line: 2 },
+      { file: "a.py", kind: "private key", line: 3 },
+    ],
+  );
+  assert.deepEqual(shapes([{ filename: "b.py", document: "AKIA_EXAMPLE = 1  # sk-short" }]), []);
+  assert.equal(repoOf("git@github.com:odgradev/odgra.git\n"), "odgradev/odgra");
+  assert.equal(repoOf("https://github.com/a-b/c.d"), "a-b/c.d");
+  assert.equal(repoOf("https://gitlab.com/a/b"), null);
+  const log = [];
+  const gh = (same) =>
+    new GitHub("t", async (url, init) => {
+      const p = url.replace("https://api.github.com/repos/o/r", "");
+      log.push(init.method + " " + p);
+      const o = {
+        "": { default_branch: "main" },
+        "/git/ref/heads/main": { object: { sha: "tip" } },
+        "/git/commits/tip": { tree: { sha: "T0" } },
+        "/git/blobs": { sha: "B" },
+        "/git/trees": { sha: same ? "T0" : "T1" },
+        "/git/commits": { sha: "C" },
+        "/git/refs": {},
+        "/pulls": { html_url: "https://github.com/o/r/pull/7", number: 7 },
+      }[p];
+      return new Response(JSON.stringify(o), { status: init.method === "POST" ? 201 : 200 });
+    });
+  const r = await gh(false).open({
+    repo: "o/r",
+    branch: "odgra/x",
+    title: "t",
+    body: "b",
+    files: { "a.py": Buffer.from("1") },
+  });
+  assert.deepEqual(r, {
+    url: "https://github.com/o/r/pull/7",
+    number: 7,
+    branch: "odgra/x",
+    base: "main",
+    commit: "C",
+  });
+  assert.deepEqual(log, [
+    "GET ",
+    "GET /git/ref/heads/main",
+    "GET /git/commits/tip",
+    "POST /git/blobs",
+    "POST /git/trees",
+    "POST /git/commits",
+    "POST /git/refs",
+    "POST /pulls",
+  ]);
+  log.length = 0;
+  assert.deepEqual(
+    await gh(true).open({
+      repo: "o/r",
+      base: "main",
+      branch: "x",
+      title: "t",
+      files: { "a.py": "1" },
+    }),
+    { same: true, base: "main" },
+  );
+  assert.equal(log.includes("POST /pulls"), false);
+  await assert.rejects(
+    new GitHub(
+      "t",
+      async () => new Response(JSON.stringify({ message: "Not Found" }), { status: 404 }),
+    ).api("GET", "/repos/o/r"),
+    /GitHub said 404 to GET \/repos\/o\/r: Not Found. The token may not reach/,
+  );
+}
 console.log("unit: all passed");

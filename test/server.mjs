@@ -62,6 +62,30 @@ try {
     (await post({}, { Origin: "https://evil.example" })).status === 403,
   );
   report("unknown run", (await fetch(U + "/api/runs/" + "a".repeat(20))).status === 404);
+  {
+    // Without keys the intel hub still answers from the sources that need none.
+    const ask = (kind, b) =>
+      fetch(U + "/api/intel/" + kind, { method: "POST", body: JSON.stringify(b) });
+    const h = await (await fetch(U + "/api/health")).json(),
+      v = await (await ask("vulns", { ids: ["CVE-2021-44228"] })).json(),
+      p = await (
+        await ask("packages", { kind: "npm", packages: [{ name: "vite", version: "7.1.0" }] })
+      ).json();
+    report(
+      "intel without keys",
+      h.intel.join() === "cisa-kev,deps.dev,scorecard,registry" &&
+        v.cves["CVE-2021-44228"].kev?.ransomware === true &&
+        p.packages["vite@7.1.0"].provenance === true &&
+        p.packages["vite@7.1.0"].scorecard?.score > 0,
+      JSON.stringify([h.intel, v.sources, p.sources]),
+    );
+    report(
+      "intel refuses bad requests",
+      (await ask("vulns", { ids: "CVE-2021-44228" })).status === 400 &&
+        (await ask("nope", {})).status === 400 &&
+        (await fetch(U + "/api/intel/vulns")).status === 405,
+    );
+  }
   c = await chrome(U + "/vm/base.json");
   const r = await c.page.evaluate(async (f) => {
     const { Odgra } = await import("/engine/odgra.js"),

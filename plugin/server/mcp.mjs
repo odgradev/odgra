@@ -162,8 +162,28 @@ const T = {
     ),
     safe,
   ],
+  pr: [
+    "Open a GitHub pull request with files of a world, on a new branch, with the steps that led to the world as evidence. The project on this computer and its git history are not touched. Refuses when the files hold what looks like keys or passwords: they are checked by key shapes here and sent to GitGuardian through the Odgra server (ODGRA_URL) first. Uses GITHUB_TOKEN, or the token of gh. Only when the user asked for a pull request.",
+    obj(
+      {
+        world: num("World number"),
+        files: arr(str("Path relative to /work and the repository"), "Files to propose", {
+          minItems: 1,
+          maxItems: 100,
+        }),
+        title: str("Title of the pull request and of its commit"),
+        body: str("What changed and why, in a few sentences"),
+        repo: str("owner/name, default the GitHub remote origin of the project"),
+        base: str("Branch to merge into, default the default branch"),
+        draft: yes("Open it as a draft"),
+        project,
+      },
+      ["world", "files", "title"],
+    ),
+    { destructiveHint: false, openWorldHint: true },
+  ],
   upgrade: [
-    "Find installed npm or pip packages with known vulnerabilities, try the fixes in separate worlds, and keep only versions that pass the project's own tests. Names the upgrade that breaks the project, and says when the tests never touch an upgraded package. Stops before installing known malware. Needs the laptop machine and the project in /work. Sends names and versions of public packages to OSV.dev, deps.dev and FIRST.org.",
+    "Find installed npm or pip packages with known vulnerabilities, try the fixes in separate worlds, and keep only versions that pass the project's own tests. Names the upgrade that breaks the project, and says when the tests never touch an upgraded package. Ranks holes attacked in the wild (CISA KEV) and with public exploits first, stops before installing known malware or code Socket finds hostile, and traces the new versions to their source (signed provenance, OpenSSF Scorecard, VirusTotal). Needs the laptop machine and the project in /work. Sends names and versions of public packages and CVE ids to OSV.dev, deps.dev, FIRST.org and the Odgra server (ODGRA_URL), which asks CISA, NVD, Vulners, Socket, VirusTotal and MalwareBazaar; without the server they are asked directly.",
     obj({
       check: str(
         "Shell command that runs the project's tests, started in the folder. Exit code 0 means they pass. Without it the vulnerabilities are only listed",

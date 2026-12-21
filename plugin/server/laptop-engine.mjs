@@ -91,6 +91,7 @@ export class LaptopOdgra {
           if (world.dead) throw Error("world is gone");
           if (op === "sh") return this.ask("sh", { w, cmd: a.cmd, ms: a.ms ?? 60000 });
           if (op === "save") return this.ask("save", { w });
+          if (op === "net") return this.ask("net", { w, clear: !!a.clear });
           if (op === "put") {
             if (!/^\/(work|odgra)\/[^'\0\n]+$/.test(a.path)) throw Error("bad path");
             const r = await this.ask("sh", {

@@ -1,6 +1,6 @@
 ---
 name: odgra
-description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, upgrade, runtime, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version.
+description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, upgrade, runtime, pr, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version.
 ---
 
 # Odgra: a computer that forks
@@ -32,10 +32,17 @@ Before you call a script done that saves data, copies files or handles dates, `p
 
 Call `machine` with `laptop`, `put` with `.`, then `upgrade` with the project's test command as `check`.
 
-- STOPPED means the project depends on malware. Nothing was installed. Tell the user before anything else.
+- STOPPED means the project depends on malware, known to OSV.dev or found in its code by Socket. Nothing was installed. Tell the user before anything else.
+- ATTACKED IN THE WILD comes first: attackers use that hole now. Say so even if the user asked about another package.
+- A line naming hosts that installing reached beyond the registries is worth a look; DANGER on one means threat feeds know it as hostile.
+- DANGER lines mean antivirus engines, MalwareBazaar or Socket object to a version the upgrade brings in. Do not `keep` that world; show the lines to the user.
 - For an upgrade that breaks the project, `rewind` to its world, change the code there until the check passes, then `merge` it with the winning world.
 - WARNING names packages the tests never touch. Say this to the user, or write a test for them first.
 - `keep` the winning world with the files it names in `save`. Report the holes that are left. No known hole does not mean safe.
+
+## Pull requests
+
+Only when the user asks for one: call `pr` with the world, the files and a short title and body. If it refuses because of a key, remove the key in a new world and use that one. Give the user the link.
 
 ## Newer Node or Python
 

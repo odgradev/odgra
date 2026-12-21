@@ -189,7 +189,7 @@ const left = execFileSync(
     "--exec",
     "sh",
     "-c",
-    "ls /w/s /run/odgra/net | grep -v : ; ls -d /sys/fs/cgroup/odgra-* 2>/dev/null; true",
+    "ls /w/s /run/odgra/net | grep -v : ; ls -d /sys/fs/cgroup/odgra-* 2>/dev/null; iptables -w -t nat -S PREROUTING | grep DNAT; true",
   ],
   { encoding: "utf8" },
 ).trim();

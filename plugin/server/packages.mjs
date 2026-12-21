@@ -302,7 +302,11 @@ export async function preview(M, c) {
   await M.open(c);
   if (M.early) return { pairs: await M.early(c) };
   const { list } = await M.list(c);
-  return { pairs: list.map((p) => [p.name, p.version]), lock: await c.read("package-lock.json") };
+  return {
+    pairs: list.map((p) => [p.name, p.version]),
+    direct: list.filter((p) => p.direct).map((p) => p.name),
+    lock: await c.read("package-lock.json"),
+  };
 }
 // What to tell the agent if any of them is known malware, or null.
 export async function malware(A, pairs) {
