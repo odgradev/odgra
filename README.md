@@ -54,6 +54,10 @@ flowchart LR
 
 **Running ahead.** Agents repeat themselves: change a file, run the tests, change a file, run the tests. After each step the plugin starts the likely next command in a spare copy. If the agent then asks for exactly that, the copy becomes the current computer. If not, it is dropped. Set `ODGRA_GUESS=0` to turn it off.
 
+**Joining two worlds.** Every world knows the moment it split from another, so [`merge.js`](public/engine/merge.js) can put the file changes of both on top of that moment. Where both changed the same lines, the text alone has no right answer. Odgra then builds each way to settle it in its own copy, up to eight, and a check decides. Memory and running programs are not joined: they come from the world you continue from.
+
+**The laptop machine.** Emulation is too slow for a real project with packages, so agents can switch to full-speed Ubuntu with internet, git, Node, Python and a compiler. It lives in its own WSL 2 system, next to nothing else. [`keeper.py`](laptop/keeper.py) keeps every world as a btrfs snapshot, which is why copying a whole disk takes about 0.1 s whatever its size. A world has its own processes and network, no access to Windows drives, a short list of capabilities and a seccomp filter. That is container isolation, weaker than the emulator. Its checkpoints hold the disk, not running programs. Windows only for now.
+
 **Sharing.** A computer is compressed and encrypted with AES-GCM before upload. The key is the part of the link after `#`, which browsers do not send to servers. Before that, the full memory is scanned for common key formats, and you are warned if something is found.
 
 ## Measured
@@ -94,13 +98,16 @@ codex plugin marketplace add ./build/plugin
 codex plugin add odgra@odgra
 ```
 
-The agent gets `put`, `run`, `fork`, `rewind`, `compare`, `keep`, `check`, `storm`, `blame`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` uploads to the server in `ODGRA_URL`, `http://localhost:8787` by default.
+For whole projects, add the laptop machine (Windows with WSL 2, about 6 GB of disk): `npm run machine`. Remove it with `node laptop/machine.mjs remove`.
+
+The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` uploads to the server in `ODGRA_URL`, `http://localhost:8787` by default.
 
 ## Tests
 
 ```sh
 npm test              # engine, fork, crash recovery, typing, code checker, worst day
 npm run test:server   # starts its own server
+npm run test:laptop   # a real Node project on the laptop machine, needs `npm run machine`
 npm run test:live     # links and plugin, needs `npm run dev` in another terminal
 ```
 
@@ -108,7 +115,7 @@ They run the real thing: a real Linux in a real browser, and the packaged plugin
 
 ## Limits
 
-- Inside there is Python 3.14 and busybox. No internet, git, Node or pip packages.
+- Inside the emulator there is Python 3.14 and busybox. No internet, git, Node or pip packages.
 - It is an emulator, so scripts and small projects suit it and heavy builds do not. Each live world needs a few hundred megabytes of memory.
 - Crash recovery covers ordinary Python code. Generators and async functions are not resumed in place.
 - "Nothing found" is evidence, not proof.
@@ -120,6 +127,7 @@ guest/     Python that runs inside the machine: test runner, crash recovery, wor
 public/    the site; public/engine is the engine, shared by browser and Node
 server/    Cloudflare Worker: runs, live viewing, encrypted links, model calls
 plugin/    MCP server and skill for coding agents
+laptop/    the full-speed Linux machine for agents: installer and world keeper
 scripts/   builds the Linux image, the base snapshot, the plugin and the pages
 test/      end-to-end tests
 ```

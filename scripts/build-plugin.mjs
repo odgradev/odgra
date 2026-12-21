@@ -2,7 +2,19 @@
 import fs from "node:fs";
 const OUT = "build/plugin/";
 const PLUGIN = OUT + "plugins/odgra/";
-const ENGINE = ["snapshot", "world", "odgra", "mutate", "diff", "share", "arena", "storm", "blame"];
+const ENGINE = [
+  "snapshot",
+  "world",
+  "odgra",
+  "mutate",
+  "diff",
+  "share",
+  "arena",
+  "storm",
+  "blame",
+  "files",
+  "merge",
+];
 const EMULATOR = ["libv86.mjs", "v86.wasm", "seabios.bin", "vgabios.bin", "LICENSE-v86.txt"];
 const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const description =
@@ -79,6 +91,7 @@ copy("LICENSE", "LICENSE");
 copy("plugin/README.md", "README.md");
 copy("plugin/SKILL.md", "skills/odgra/SKILL.md");
 fs.cpSync("plugin/server", PLUGIN + "server", { recursive: true });
+for (const f of ["keeper.py", "setup.sh", "machine.mjs"]) copy("laptop/" + f, "laptop/" + f);
 json(PLUGIN + "engine-root/package.json", { type: "module" });
 for (const f of ENGINE) copy(`public/engine/${f}.js`, `engine-root/engine/${f}.js`);
 const base = JSON.parse(fs.readFileSync("public/vm/base.json", "utf8"));

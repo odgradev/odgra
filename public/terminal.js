@@ -1,5 +1,6 @@
 // Shared page parts: the terminal with steps you can go back to, and the share box.
 import { Computer } from "/engine/computer.js";
+import { WORDS } from "/engine/merge.js";
 import { publish, unpublish, secrets } from "/engine/share.js";
 export const el = (t, x, c) => {
   const e = document.createElement(t);
@@ -41,6 +42,7 @@ export function terminal(box, og, o, st = () => {}) {
     s.textContent = c.screen;
     s.scrollTop = s.scrollHeight;
     undo.disabled = !c.at;
+    join.hidden = !c.others().length;
     const depth = (n) => {
       let d = 0;
       while (n && n.parent !== null) {
@@ -140,6 +142,94 @@ export function terminal(box, og, o, st = () => {}) {
       go.disabled = false;
     };
   };
+  const join = el("button", "Join two branches");
+  join.hidden = true;
+  join.onclick = () => {
+    const b = el("div", undefined, "box"),
+      l = el("label", "Add the file changes of this step to where you are now"),
+      from = el("select"),
+      lc = el("label", "A command that only works when the result is right (optional)"),
+      q = el("input", undefined, "url"),
+      go = el("button", "Join", "go"),
+      no = el("button", "Cancel"),
+      say = el("div");
+    for (const s of c.others().reverse()) from.append(new Option(`${s.id}. ${s.label}`, s.id));
+    from.id = "from";
+    l.htmlFor = "from";
+    q.id = "joincheck";
+    lc.htmlFor = "joincheck";
+    q.autocomplete = "off";
+    q.spellcheck = false;
+    b.append(l, from, lc, q, go, " ", no, say);
+    found.replaceChildren(b);
+    from.focus();
+    no.onclick = () => found.replaceChildren();
+    const run = async (ways) => {
+      go.disabled = true;
+      say.replaceChildren(el("p", "Joining in a copy"));
+      try {
+        const r = await c.merge(+from.value, { check: q.value.trim() || undefined, ways });
+        if (r.joined) {
+          found.replaceChildren(
+            el(
+              "p",
+              r.joined.length > 1
+                ? `${r.joined.length} of ${r.tried} ways to join pass your check. You are in the first one, the others are in the list.`
+                : `Joined. ${r.files.length} changed file${r.files.length > 1 ? "s" : ""} came over: ${r.files.slice(0, 8).join(", ")}.${q.value.trim() ? " Your check passes." : " Nothing was tested."}`,
+              "box",
+            ),
+          );
+          i.focus();
+        } else if (r.reason) say.replaceChildren(el("p", `Nothing to join: ${r.reason}.`));
+        else {
+          const picks = r.clashes.map((x) => {
+              const d = el("div"),
+                s = el("select");
+              s.setAttribute("aria-label", `What to keep in ${x.file}`);
+              for (const w of x.ways)
+                s.append(
+                  new Option(
+                    {
+                      a: "what is here now",
+                      b: "the other branch",
+                      ab: "both, this one first",
+                      ba: "both, the other first",
+                      each: WORDS.each,
+                    }[w],
+                    w,
+                  ),
+                );
+              d.append(el("b", x.file));
+              if (x.part)
+                d.append(
+                  el("div", "Here now"),
+                  el("pre", x.a || "(removed)", "p"),
+                  el("div", "Other branch"),
+                  el("pre", x.b || "(removed)", "m"),
+                );
+              d.append(s);
+              return [d, s];
+            }),
+            use = el("button", "Join with these choices", "go");
+          use.onclick = () => run(picks.map(([, s]) => s.value));
+          say.replaceChildren(
+            el(
+              "p",
+              r.failed
+                ? `None of the ${r.failed} ways to join them passes your check.`
+                : "Both branches changed the same place. Choose what to keep, or give a command above and every way is tried.",
+            ),
+            ...picks.map(([d]) => d),
+            ...(r.clashes.length ? [use] : []),
+          );
+        }
+      } catch (e) {
+        say.replaceChildren(el("p", "Error: " + e.message));
+      }
+      go.disabled = false;
+    };
+    go.onclick = () => run();
+  };
   const close = () => {
     c.close();
     box.replaceChildren();
@@ -149,6 +239,7 @@ export function terminal(box, og, o, st = () => {}) {
     undo,
     stop,
     find,
+    join,
     ...(o.fixed ? [] : [x]),
     shareBox(
       "Share this computer as a link",

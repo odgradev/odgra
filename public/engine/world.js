@@ -95,7 +95,7 @@ const sh = async (cmd, ms = 60000) => {
   };
 };
 const write = async (path, body) => {
-  if (!/^[\w./-]+$/.test(path) || path.includes("..")) throw Error("bad path");
+  if (!/^\/[^\x00-\x1f'"\\]+$/.test(path) || /(^|\/)\.\.(\/|$)/.test(path)) throw Error("bad path");
   const dir = path.split("/").slice(0, -1).join("/"),
     lines = utf8(body).match(/.{1,1000}/g) || [];
   const r = await sh(

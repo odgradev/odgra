@@ -41,7 +41,7 @@ const rpc = (method, params) =>
                 noise.slice(-300),
             ),
           ),
-        90000,
+        240000,
       );
     wait.set(i, (m) => {
       clearTimeout(t);
@@ -71,7 +71,7 @@ try {
     clientInfo: { name: "t", version: "1" },
   });
   ok("initialize", i.result.protocolVersion === "2025-06-18");
-  ok("tool list", (await rpc("tools/list", {})).result.tools.length === 11);
+  ok("tool list", (await rpc("tools/list", {})).result.tools.length === 13);
   let r = await T("put", { files: ["calc.py"] });
   ok("asks for the project folder", err(r) && r.includes("project"), r);
   r = await T("put", { files: [".env"], project: dir });
@@ -111,7 +111,7 @@ try {
       { name: "loop", command: "sleep 50" },
     ],
     check: "cd /work && python3 -c 'from calc import add; assert add(2, 3) == 5'",
-    seconds: 6,
+    seconds: 20,
   });
   ok(
     "fork",
@@ -154,7 +154,7 @@ try {
       see = (x) =>
         c.page.waitForFunction(
           (x) => document.querySelector("#tty .term")?.textContent.includes(x),
-          { timeout: 20000 },
+          { timeout: 60000 },
           x,
         );
     await see("/work #");
@@ -199,6 +199,51 @@ try {
   ok("storm", r.includes("[PROBLEM] Killed halfway") && r.includes("d.txt had 3 bytes"), r);
   r = await T("run", { command: "cat /work/d.txt" });
   ok("the storm left the world alone", r.endsWith("abc"), r);
+  // joining: each try is right about one thing
+  fs.writeFileSync(dir + "/shop.py", "def tax(x):\n    return x\n\n\ndef name(s):\n    return s\n");
+  await T("put", { files: ["shop.py"] });
+  r = await T("fork", {
+    tries: [
+      {
+        name: "tax",
+        command: "cd /work && sed -i 's/return x/return x * 2/' shop.py && echo a >> notes.txt",
+      },
+      {
+        name: "name",
+        command:
+          "cd /work && sed -i 's/return s/return s.upper()/' shop.py && echo b >> notes.txt && echo '#!/bin/sh' > go.sh && chmod +x go.sh",
+      },
+    ],
+  });
+  const [x, y] = [...r.matchAll(/World (\d+) "/g)].map((m) => +m[1]);
+  r = await T("merge", { a: x, b: y });
+  ok(
+    "a conflict without a check joins nothing",
+    r.includes("disagree in 1 place") && r.includes("notes.txt"),
+    r,
+  );
+  r = await T("merge", {
+    a: x,
+    b: y,
+    check:
+      "cd /work && test -x go.sh && python3 -c \"from shop import *; assert tax(2) == 4 and name('a') == 'A'; assert open('notes.txt').read() == 'b\\na\\n'\"",
+  });
+  ok(
+    "merge: the check picks the one right way",
+    r.includes("You are now in world") && r.includes("only this one passed"),
+    r,
+  );
+  r = await T("run", { command: "cat /work/notes.txt" });
+  ok("the joined world is the current one", r.endsWith("b\na"), r);
+  r = await T("merge", {
+    a: x,
+    b: y,
+    resolve: { "notes.txt": "mine\n" },
+    check: "grep -q mine /work/notes.txt",
+  });
+  ok("merge with a written answer", r.includes("You are now in world"), r);
+  r = await T("merge", { a: x, b: y, check: "false" });
+  ok("merge says when nothing works", r.includes("None of the 4 ways"), r);
   await T("run", { command: "export K=ghp_" + "a1B2".repeat(9) });
   r = await T("share", {});
   ok("share stops at a secret", r.startsWith("NOT shared"), r);

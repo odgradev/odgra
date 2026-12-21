@@ -5,6 +5,8 @@ A private Linux computer your coding agent can split, rewind and compare. It run
 ## What it does
 
 - **Try many fixes at once.** `fork` copies the whole running computer, tries a different idea in each copy and runs the same check in all of them.
+- **Join two tries.** `merge` puts the file changes of two worlds together. Where they conflict, it builds every way to settle it and lets your check decide.
+- **Work on whole projects.** `machine` switches to full-speed Ubuntu with internet, git, Node, Python and a compiler, still with copies in about 0.1 s. Install it once with `node laptop/machine.mjs install` from this folder. Windows with WSL 2 only for now.
 - **Undo anything.** Every command is a step. `rewind` brings back files, processes and memory.
 - **Check finished Python code.** `check` races it against independent versions on hundreds of inputs and shows where they disagree.
 - **Run a script on its worst day.** `storm` kills it after each file change, fills the disk, removes and cuts its data files and moves the clock to 29 February and past 2038.
@@ -15,7 +17,7 @@ A private Linux computer your coding agent can split, rewind and compare. It run
 
 ## Limits
 
-Python 3.14 and busybox only. No internet, git, Node or pip packages inside the computer. It is an emulator, so it suits scripts and small projects, not heavy builds. A clean check is evidence, not proof.
+The small computer has Python 3.14 and busybox only, with no internet, git, Node or pip packages. The laptop machine has those, but rewinding it restores files, not running programs, and its isolation is that of a container. It is an emulator, so it suits scripts and small projects, not heavy builds. A clean check is evidence, not proof.
 
 ## Requirements
 

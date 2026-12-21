@@ -15,8 +15,15 @@ const arr = (items, description, x) => ({ type: "array", items, description, ...
 const project = str("Absolute path of the project folder. Codex must pass it the first time.");
 const safe = { destructiveHint: false, openWorldHint: false };
 const T = {
+  machine: [
+    "Choose the computer that the other tools use. small (default): an emulator with Python 3.14 and busybox, no internet, programs and memory can be rewound. laptop: full speed Ubuntu with internet, git, Node 22, npm, Python 3.14 with pip, and a C compiler, for whole projects and real test suites. Its copies include the whole disk but not running programs. Each keeps its own worlds, and switching loses nothing.",
+    obj({ kind: { type: "string", enum: ["small", "laptop"], description: "small or laptop" } }, [
+      "kind",
+    ]),
+    safe,
+  ],
   put: [
-    "Copy project files or folders into /work of the Odgra computer, a small private Linux machine with Python 3.14 and busybox. It has no internet, git, node or pip packages. Secret files such as .env are never copied.",
+    "Copy project files or folders into /work of the Odgra computer, a small private Linux machine with Python 3.14 and busybox. It has no internet, git, node or pip packages; for those choose the laptop machine first, where . copies the whole project except what git ignores. Secret files such as .env are never copied.",
     obj(
       {
         files: arr(str("Path relative to the project"), "Files or folders", { minItems: 1 }),
@@ -28,9 +35,13 @@ const T = {
   ],
   run: [
     "Run a shell command in the Odgra computer. It cannot touch the real machine. Every command becomes a numbered world you can rewind to. Working folder and exported variables carry over.",
-    obj({ command: str("Shell command"), seconds: num("Time limit, default 60, at most 240") }, [
-      "command",
-    ]),
+    obj(
+      {
+        command: str("Shell command"),
+        seconds: num("Time limit, default 60, at most 240, or 540 on the laptop machine"),
+      },
+      ["command"],
+    ),
     safe,
   ],
   fork: [
@@ -69,6 +80,28 @@ const T = {
     "Show how the files and output of two worlds differ.",
     obj({ a: num("World number"), b: num("World number") }, ["a", "b"]),
     { readOnlyHint: true },
+  ],
+  merge: [
+    "Join two worlds that split earlier: the file changes of both, on top of each other. If both changed the same lines, every way to settle it (both in either order, or one of them) is built in its own copy and your check decides. Use it when two tries are each right about something different.",
+    obj(
+      {
+        a: num(
+          "World to continue from, default the current one. Its running programs are kept on the small computer",
+        ),
+        b: num("World whose file changes are added"),
+        check: str(
+          "Shell command that exits with 0 only when the joined result is right. Strongly recommended",
+        ),
+        resolve: {
+          type: "object",
+          additionalProperties: { type: "string" },
+          description: "Your own full content for files that conflict: path under /work to content",
+        },
+        seconds: num("Time limit for the check, default 60"),
+      },
+      ["b"],
+    ),
+    safe,
   ],
   keep: [
     "Continue in the chosen world. With `save`, also write those files from /work back into the real project. It refuses if a project file changed since it was copied in.",
@@ -160,18 +193,43 @@ function valid(s, v, p = "input") {
     if (!Array.isArray(v) || v.length < a || v.length > b)
       throw Error(`${p} must be a list of ${a} to ${b} items`);
     v.forEach((x, i) => valid(s.items, x, `${p}[${i}]`));
+  } else if (s.enum) {
+    if (!s.enum.includes(v)) throw Error(`${p} must be ${s.enum.join(" or ")}`);
   } else if (s.type === "integer" ? !Number.isInteger(v) || v < 0 : typeof v !== s.type)
     throw Error(`${p} must be ${s.type}`);
 }
 const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...o }) + "\n"),
   VERS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-let session,
+const sessions = {};
+let kind = "small",
   chain = Promise.resolve();
 async function call({ name, arguments: a = {} }) {
   try {
     if (!Object.hasOwn(T, name)) throw Error(`unknown tool ${name}`);
     valid(T[name][1], a);
-    session ??= new (await import("./session.mjs")).Session();
+    const { Session } = await import("./session.mjs");
+    sessions.small ??= new Session();
+    if (name === "machine") {
+      if (a.kind === "laptop" && !sessions.laptop) {
+        const { LaptopOdgra } = await import("./laptop-engine.mjs"),
+          laptop = new LaptopOdgra();
+        await laptop.load();
+        sessions.laptop = new Session({ laptop, shared: sessions.small.shared });
+      }
+      kind = a.kind;
+      sessions.small.forget();
+      await sessions[kind].ready();
+      return {
+        content: [
+          {
+            type: "text",
+            text: `The tools now use the ${kind} machine.\n\n${sessions[kind].tree()}`,
+          },
+        ],
+      };
+    }
+    // The code checker always runs in the emulator.
+    const session = name === "check" ? sessions.small : sessions[kind];
     if (name !== "run") session.forget();
     return { content: [{ type: "text", text: await session[name](a) }] };
   } catch (e) {
@@ -196,7 +254,7 @@ createInterface({ input: process.stdin })
         capabilities: { tools: {} },
         serverInfo: { name: "odgra", version: "0.1.0" },
         instructions:
-          "Odgra is a private Linux computer that can be split, rewound and compared. Nothing in it touches the real project until keep is called with save.",
+          "Odgra is a private Linux computer that can be split, rewound, compared and joined again. Nothing in it touches the real project until keep is called with save.",
       });
     else if (m.method === "ping") ok({});
     else if (m.method === "tools/list")
@@ -213,4 +271,9 @@ createInterface({ input: process.stdin })
       chain = chain.then(() => call(m.params || {})).then(ok);
     else send({ id: m.id, error: { code: -32601, message: "method not found" } });
   })
-  .on("close", () => chain.finally(() => process.exit(0)));
+  .on("close", () =>
+    chain.finally(async () => {
+      await sessions.laptop?.og.close();
+      process.exit(0);
+    }),
+  );

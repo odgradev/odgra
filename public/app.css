@@ -312,6 +312,9 @@ details.n[open] > summary {
 .n.hurt > summary > b {
   color: var(--lost-ink);
 }
+#from {
+  margin-bottom: 14px;
+}
 #files > div {
   margin-top: 14px;
 }

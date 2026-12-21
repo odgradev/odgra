@@ -3,7 +3,7 @@ export const CHECK = {
   slug: {
     task: "slugify(title) turns a title into a URL slug: lowercase ASCII letters and digits only; every run of other characters becomes a single hyphen; no hyphen at the start or end.",
     bad: `def slugify(title: str) -> str:\n    out = ""\n    for ch in title.lower():\n        if ch.isascii() and ch.isalnum():\n            out += ch\n        elif not out.endswith("-"):\n            out += "-"\n    return out.rstrip("-")\n`,
-    good: `import re\n\ndef slugify(title: str) -> str:\n    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")\n`,
+    good: `import re\n\ndef slugify(title: str) -> str:\n    return re.sub(r"[^A-Za-z0-9]+", "-", title).strip("-").lower()\n`,
   },
   intervals: {
     task: "merge(intervals) takes a list of [start, end] pairs with start <= end in any order and returns the merged list sorted by start. Intervals that touch or overlap are joined.",

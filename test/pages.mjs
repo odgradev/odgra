@@ -16,7 +16,7 @@ const T = (q, s) => q.$eval(s, (e) => e.textContent),
   btn = (q, t) =>
     q.evaluate((t) => {
       const b = [...document.querySelectorAll("button")].find(
-        (b) => b.textContent.startsWith(t) && b.offsetParent,
+        (b) => (t === "Join" ? b.textContent === t : b.textContent.startsWith(t)) && b.offsetParent,
       );
       if (!b) throw Error("no such button: " + t);
       b.click();
@@ -121,6 +121,35 @@ try {
   await q.screenshot({ path: "results/p-blame.png" });
   await btn(q, "Go back to just before it");
   await has(q, "#st", "Went back");
+  await type(q, "printf 'top\\n' > page.txt");
+  await type(q, "echo mine >> page.txt; echo 1 > mine.txt");
+  await sleep(500);
+  await btn(q, "Undo last");
+  await wait(
+    q,
+    () =>
+      window.term.computer.steps.at(-1).label.includes("mine") &&
+      window.term.computer.at !== window.term.computer.steps.at(-1).id,
+  );
+  await type(q, "echo yours >> page.txt; echo 2 > yours.txt");
+  await sleep(500);
+  await btn(q, "Join two branches");
+  await btn(q, "Join");
+  await has(q, "#tty .box", "changed the same place");
+  await q.screenshot({ path: "results/p-join.png", fullPage: true });
+  await q.type(
+    "#joincheck",
+    "tail -1 page.txt | grep -q mine && grep -q yours page.txt && test -f mine.txt && test -f yours.txt",
+  );
+  await btn(q, "Join");
+  await has(q, "#tty .box", "Joined.");
+  await type(q, "cat page.txt | tr '\\n' ' '; ls *.txt");
+  await has(q, "#tty .term", "top yours mine");
+  ok(
+    "join two branches",
+    (await T(q, "#tty .term")).includes("yours.txt"),
+    await T(q, "#tty .box"),
+  );
   await type(q, "K=sk-ant-api03-" + "Ab1".repeat(12));
   await sleep(500);
   await btn(q, "Share this computer");

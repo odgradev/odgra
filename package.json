@@ -14,13 +14,15 @@
     "image": "node scripts/build-image.mjs",
     "vm": "node scripts/build-vm.mjs",
     "plugin": "node scripts/build-plugin.mjs",
+    "machine": "node laptop/machine.mjs install",
     "pages": "node scripts/pages.mjs && prettier --write public/*.html",
     "setup": "npm run image && npm run vm && npm run plugin",
     "dev": "wrangler dev --port 8787",
     "format": "prettier --write .",
     "test": "node test/unit.mjs && node test/engine.mjs && node test/fork.mjs && node test/life.mjs && node test/typing.mjs && node test/check.mjs && node test/check.mjs --second && node test/storm.mjs",
     "test:server": "node test/server.mjs",
-    "test:live": "node test/link.mjs && node test/plugin.mjs"
+    "test:live": "node test/link.mjs && node test/plugin.mjs",
+    "test:laptop": "node test/laptop.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0"

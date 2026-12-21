@@ -1,4 +1,10 @@
 import { blame } from "./blame.js";
+import { gather, apply } from "./files.js";
+import { build, choices, WORDS } from "./merge.js";
+
+const passes = async (w, cmd) =>
+  (await w.call("sh", { cmd: `(${cmd}\n) </dev/null >/dev/null 2>&1`, ms: 60000 })).code === 0;
+
 // A computer with undo: every command is a step with a checkpoint, and typing after going back starts a branch.
 export class Computer extends EventTarget {
   constructor(og, { budget = 384 << 20 } = {}) {
@@ -125,36 +131,90 @@ export class Computer extends EventTarget {
     const p = this.step()?.parent;
     return p === null || p === undefined ? Promise.resolve(0) : this.go(p);
   }
+  // Run something in a throwaway copy of a step. Fails when a program owns the terminal: there is no shell to ask.
+  async visit(s, f) {
+    const free = await this.og.slot();
+    let w;
+    try {
+      w = await this.og.fork(s.snap, s.tty);
+      if (s.tty)
+        try {
+          await w.call("sh", { cmd: "stty -echo; PS1=", ms: 5000 });
+        } catch {
+          throw Error(`step ${s.id} has a program open in the terminal`);
+        }
+      return await f(w);
+    } finally {
+      w?.kill();
+      free();
+    }
+  }
   // Which command broke it? Runs a check in copies of earlier steps. The computer itself is not touched.
   blame(cmd) {
     return this.lock(async () => {
       await this.keep();
-      const steps = [];
-      for (let s = this.step(); s; s = this.step(s.parent)) if (s.snap) steps.unshift(s);
-      const test = async (s) => {
-        const free = await this.og.slot();
-        let w;
-        try {
-          w = await this.og.fork(s.snap, s.tty);
-          // If a program owns the terminal there is no shell to ask.
-          if (s.tty)
-            try {
-              await w.call("sh", { cmd: "stty -echo; PS1=", ms: 5000 });
-            } catch {
-              return null;
-            }
-          return (
-            (await w.call("sh", { cmd: `(${cmd}\n) </dev/null >/dev/null 2>&1`, ms: 60000 }))
-              .code === 0
-          );
-        } catch {
-          return null;
-        } finally {
-          w?.kill();
-          free();
-        }
-      };
+      const steps = this.past().filter((s) => s.snap),
+        test = (s) => this.visit(s, (w) => passes(w, cmd)).catch(() => null);
       return blame(steps, test, Math.max(1, Math.min(4, this.og.maxLive - 1)));
+    });
+  }
+  // The steps that led here, oldest first.
+  past(id = this.at) {
+    const out = [];
+    for (let s = this.step(id); s; s = this.step(s.parent)) out.unshift(s);
+    return out;
+  }
+  // Steps on other branches whose files could be joined with the current ones.
+  others() {
+    const here = new Set(this.past().map((s) => s.id));
+    return this.steps.filter(
+      (s) => s.snap && !here.has(s.id) && !this.past(s.id).some((p) => p.id === this.at),
+    );
+  }
+  // Adds the file changes of another branch to this one. Lines both changed are settled by `ways`, or by
+  // trying every way against `check`. Without either it only reports them.
+  merge(id, { check, ways } = {}) {
+    return this.lock(async () => {
+      const a = await this.keep(),
+        b = this.step(id),
+        up = new Set(this.past().map((s) => s.id)),
+        base = this.past(id).findLast((s) => up.has(s.id) && s.snap);
+      if (!b?.snap || !base) throw Error("this step is no longer stored");
+      const at = { base, a, b },
+        J = await gather((s, f) => this.visit(at[s], f), false);
+      if (!J.changed.b.length) return { reason: "that branch changed no files" };
+      if (J.clashes.length && !check && !ways) return { clashes: J.clashes };
+      const made = await Promise.all(
+        (ways ? [ways] : choices(J.clashes)).map(async (ways) => {
+          const built = build(J, ways),
+            packed = await J.pack(built.take);
+          return this.visit(a, async (w) => {
+            await apply(w, built, packed);
+            if (check && !(await passes(w, check))) return null;
+            return { ways, ...(await w.call("save")) };
+          });
+        }),
+      );
+      const good = made.filter(Boolean);
+      if (!good.length) return { failed: made.length, clashes: J.clashes };
+      const ids = good.map((r) => {
+        const s = {
+          id: this.steps.length,
+          parent: a.id,
+          label: `join with step ${b.id}${r.ways.length ? ` (${[...new Set(r.ways.map((w) => WORDS[w]))].join("; ")})` : ""}`,
+          snap: r.snap,
+          bytes: r.bytes,
+          screen: a.screen,
+          tty: false,
+        };
+        this.steps.push(s);
+        return s.id;
+      });
+      const s = this.step(ids[0]);
+      await this.enter(s.snap, false, s.screen);
+      this.at = s.id;
+      this.tell();
+      return { joined: ids, tried: made.length, files: J.changed.b };
     });
   }
   // The machine as it is right now, ready to become a link.

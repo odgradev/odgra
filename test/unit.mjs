@@ -1,4 +1,5 @@
 import { parse, live, prompt, ideas } from "../server/ideas.js";
+import { merge3, plan, build, choices } from "../public/engine/merge.js";
 import { blame } from "../public/engine/blame.js";
 import { mutants, suspects } from "../public/engine/mutate.js";
 import { lines } from "../public/engine/diff.js";
@@ -163,5 +164,69 @@ for (let n = 2; n < 20; n++)
   assert.match((await run("ooo")).reason, /passes now/);
   assert.match((await run("xxx")).reason, /every earlier/);
   assert.match((await run("x")).reason, /no earlier/);
+}
+// ---- joining two versions
+{
+  const flat = (parts) =>
+      parts
+        .flatMap((p) => (Array.isArray(p) ? p : [["<", ...p.a, "|", ...p.b, ">"].join(" ")]))
+        .join("\n"),
+    m = (o, a, b) => flat(merge3(o, a, b));
+  assert.equal(m("1\n2\n3\n4\n5", "1\nA\n3\n4\n5", "1\n2\n3\n4\nB"), "1\nA\n3\n4\nB");
+  assert.equal(m("1\n2\n3", "1\nX\n3", "1\nX\n3"), "1\nX\n3");
+  assert.equal(m("1\n2\n3", "1\nX\n3", "1\nY\n3"), "1\n< X | Y >\n3");
+  assert.equal(m("1\n", "1\na\n", "1\nb\n"), "1\n< a | b >\n");
+  assert.equal(m("", "a", "b"), "< a | b >");
+  const near = merge3("1\n2", "A\n2", "1\nnew\n2").find((p) => p.a);
+  assert.deepEqual(near.each, ["A", "new"]);
+  assert.equal(merge3("1\n", "1\na\n", "1\nb\n").find((p) => p.a).each, undefined);
+  assert.equal(merge3("1\n2", "1\nX", "Y\nZ").find((p) => p.a).each, undefined);
+  // random edits: joining with an unchanged side gives the other side, and the sides are interchangeable
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n,
+    edit = (s) => {
+      const l = s.split("\n");
+      for (let k = rnd(4); k >= 0; k--) {
+        const i = rnd(l.length + 1);
+        if (rnd(3) === 0) l.splice(i, 1 + rnd(3));
+        else if (rnd(2)) l.splice(i, 0, "n" + rnd(9));
+        else if (i < l.length) l[i] = "e" + rnd(9);
+      }
+      return l.join("\n");
+    };
+  for (let k = 0; k < 3000; k++) {
+    const o = Array.from({ length: rnd(12) }, () => "l" + rnd(6)).join("\n"),
+      a = edit(o),
+      b = edit(o),
+      P = merge3(o, a, b),
+      pick = (s) => P.flatMap((p) => (Array.isArray(p) ? p : p[s])).join("\n");
+    assert.equal(flat(merge3(o, a, o)), a);
+    assert.equal(flat(merge3(o, o, b)), b);
+    assert.equal(flat(merge3(o, a, a)), a);
+    const Q = merge3(o, b, a)
+      .flatMap((p) => (Array.isArray(p) ? p : p.b))
+      .join("\n");
+    assert.equal(pick("a"), Q);
+  }
+  const W = {
+      base: { x: "1\n2", gone: "g", same: "s", bin: null },
+      a: { x: "1\n2\na", gone: "G", same: "s", bin: null },
+      b: { x: "1\n2\nb", same: "s", bin: null, fresh: "f" },
+    },
+    hash = { base: "0", a: "1", b: "2" },
+    J = plan(
+      ["bin", "fresh", "gone", "same", "x"],
+      (s, f) => (f in W[s] ? (W[s][f] ?? hash[s]) : undefined),
+      (s, f) => W[s][f],
+    );
+  assert.deepEqual(J.take, ["fresh"]);
+  assert.deepEqual(
+    J.clashes.map((c) => c.file),
+    ["bin", "gone", "x"],
+  );
+  const all = choices(J.clashes).map((w) => build(J, w));
+  assert.equal(all.length, 8);
+  assert.deepEqual(all[0], { files: { x: "1\n2\na\nb" }, take: ["fresh"] });
+  assert.deepEqual(all[3], { files: { x: "1\n2\nb" }, take: ["fresh", "bin", "gone"] });
 }
 console.log("unit: all passed");

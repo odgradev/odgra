@@ -1,13 +1,13 @@
 ---
 name: odgra
-description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, keep, check, storm, blame, share). Use when two or more fixes are plausible, before a destructive or uncertain command, or after writing Python functions whose correctness matters.
+description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, share). Use when two or more fixes are plausible, before a destructive or uncertain command, or after writing Python functions whose correctness matters.
 ---
 
 # Odgra: a computer that forks
 
-Odgra is a small private Linux computer (Python 3.14 and busybox, no internet, no pip packages, no git or node). Every command is a numbered world. Nothing reaches the real project until `keep` is called with `save`.
+Odgra is a private Linux computer. The default is small (Python 3.14 and busybox, no internet, no pip packages, no git or node). Every command is a numbered world. Nothing reaches the real project until `keep` is called with `save`.
 
-If the work needs packages, network or another language, do not use Odgra. Say so and use the normal tools.
+If the work needs packages, network, Node or a whole project, call `machine` with `laptop` first, then `put` with `.`. It is full-speed Ubuntu with internet, so do not run commands there that publish, deploy or send anything. If it is not installed, tell the user the command from the error message and continue with the normal tools.
 
 ## Unsure between approaches
 
@@ -15,6 +15,10 @@ If the work needs packages, network or another language, do not use Odgra. Say s
 2. `fork` with one entry per approach and one shared `check` command that exits with 0 only when the result is right.
 3. `compare` two passing worlds if it is not obvious which is better. Prefer the smaller change.
 4. `keep` the winner and list the changed files in `save`.
+
+## Two tries that are each half right
+
+`merge` them with a `check`. If they touched the same lines, every way to settle it is tried. If several pass, `compare` them and choose from the task. Without a check, joined files are not proven to work together.
 
 ## Risky command
 

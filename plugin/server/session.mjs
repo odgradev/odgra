@@ -1,4 +1,6 @@
 // The tree of computers an agent works in: every command is a step that can be forked, rewound, compared and kept.
+import { createHash } from "node:crypto";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -7,7 +9,9 @@ const { diffFiles } = await load("diff.js"),
   S = await load("share.js"),
   arena = await load("arena.js"),
   weather = await load("storm.js"),
-  { blame } = await load("blame.js");
+  { blame } = await load("blame.js"),
+  { NAME, scan, hash, bytes, decode, gather, apply } = await load("files.js"),
+  { build, choices, WORDS } = await load("merge.js");
 const WRAP = `cd "$(cat /odgra/cwd 2>/dev/null || echo /work)" 2>/dev/null || cd /work
 [ -f /odgra/env ] && . /odgra/env
 trap 'c=$?; pwd > /odgra/cwd; export -p > /odgra/env; exit $c' EXIT
@@ -16,7 +20,7 @@ trap 'c=$?; pwd > /odgra/cwd; export -p > /odgra/env; exit $c' EXIT
 // Secret files and bulky folders are never copied in or written back.
 const NEVER =
   /(^|\/)(\.git|\.env[^/]*|\.dev\.vars|\.npmrc|\.ssh|\.aws|node_modules|__pycache__|\.venv|venv|id_rsa[^/]*|id_ed25519[^/]*|[^/]*\.(pem|key|p12|pfx))(\/|$)/i;
-const NAME = /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/,
+const sha = (b) => createHash("sha1").update(b).digest("hex"),
   slash = (f) => f.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
 const cut = (s, n) =>
   s.length > n
@@ -27,14 +31,16 @@ export class Session {
   constructor({
     site = process.env.ODGRA_URL || "http://localhost:8787",
     budget = 768 << 20,
+    laptop = null, // a LaptopOdgra: full speed, internet, disk checkpoints only
+    shared = { seen: new Map(), root: null },
   } = {}) {
-    this.og = new NodeOdgra();
+    this.og = laptop || new NodeOdgra();
+    this.big = !!laptop;
+    this.shared = shared;
     this.site = site.replace(/\/$/, "");
     this.budget = budget;
     this.nodes = [];
     this.at = null;
-    this.seen = new Map();
-    this.root = null;
     this.log = [];
     this.guess = null;
   }
@@ -81,11 +87,11 @@ export class Session {
   project(p) {
     if (p) {
       if (!path.isAbsolute(p)) throw Error("project must be an absolute path");
-      this.root = p;
+      this.shared.root = p;
     }
-    this.root ??= process.env.CLAUDE_PROJECT_DIR || null;
-    if (!this.root) throw Error("give the absolute path of the project folder in `project`");
-    const r = fs.realpathSync(this.root);
+    this.shared.root ??= process.env.CLAUDE_PROJECT_DIR || null;
+    if (!this.shared.root) throw Error("give the absolute path of the project folder in `project`");
+    const r = fs.realpathSync(this.shared.root);
     if (
       !fs.statSync(r).isDirectory() ||
       path.dirname(r) === r ||
@@ -144,7 +150,7 @@ export class Session {
   // ---- the forkable computer ----
   // Each command gets its own process. Working folder and exported variables carry over.
   async exec(w, command, seconds) {
-    const n = Math.max(1, Math.min(240, seconds || 60));
+    const n = Math.max(1, Math.min(this.big ? 540 : 240, seconds || 60));
     await w.call("put", { path: "/odgra/cmd", body: command + "\n" });
     const r = await w.call("sh", {
       ms: n * 1000 + 30000,
@@ -154,7 +160,7 @@ export class Session {
       code: r.code,
       out: r.out,
       ms: Math.round(r.ms),
-      late: r.code === 137 && r.ms >= n * 900,
+      late: [124, 137].includes(r.code) && r.ms >= n * 900,
     };
   }
   async write(w, files) {
@@ -185,14 +191,77 @@ export class Session {
     }
   }
   async put({ files, project }) {
+    if (this.big) return this.putAll({ files, project });
     const root = this.project(project),
       { files: F, skipped } = this.read(root, files),
       names = Object.keys(F);
     if (!names.length) throw Error("nothing to copy. " + skipped.join("; "));
     const { n } = await this.step(`copy ${names.length} files in`, (w) => this.write(w, F));
-    for (const f of names) this.seen.set(root + "|" + f, F[f]);
+    for (const f of names) this.shared.seen.set(root + "|" + f, sha(F[f]));
     this.note("put");
     return `World ${n.id}: copied to /work: ${names.join(", ")}${skipped.length ? `\nSkipped: ${skipped.join("; ")}` : ""}`;
+  }
+  // Whole projects, on the laptop machine: everything git knows or would add, or the folder without junk.
+  async putAll({ files, project }) {
+    const root = this.project(project),
+      names = [],
+      skipped = [];
+    let sum = 0;
+    const one = (f, walk) => {
+      if (NEVER.test(f) || !NAME.test(f)) return void skipped.push(f);
+      const st = fs.lstatSync(path.join(root, f), { throwIfNoEntry: false });
+      if (!st) return;
+      if (st.isDirectory()) {
+        if (walk) for (const x of fs.readdirSync(path.join(root, f)).sort()) one(f + "/" + x, true);
+        return;
+      }
+      if (!st.isFile()) return void skipped.push(f);
+      this.inside(root, f);
+      sum += st.size;
+      if (names.push(f) > 30000 || sum > 500 << 20)
+        throw Error("too much: at most 30,000 files and 500 MB. Name the folders that are needed");
+    };
+    const git = spawnSync(
+      "git",
+      ["-C", root, "ls-files", "-co", "--exclude-standard", "-z", "--", ...files],
+      { encoding: "utf8", maxBuffer: 1 << 28, windowsHide: true },
+    );
+    if (git.status === 0 && git.stdout)
+      for (const f of new Set(git.stdout.split("\0"))) f && one(f);
+    else
+      for (const x of files.map(slash)) {
+        if (x !== "." && x !== "") {
+          if (!fs.existsSync(path.join(root, x))) throw Error(`${x} does not exist`);
+          one(x, true);
+        } else for (const y of fs.readdirSync(root).sort()) one(y, true);
+      }
+    if (!names.length)
+      throw Error(
+        "nothing to copy" +
+          (skipped.length ? ". Not allowed: " + skipped.slice(0, 5).join(", ") : ""),
+      );
+    const { n } = await this.step(`copy ${names.length} files in`, async (w) => {
+      const tar = spawn(
+          process.platform === "win32"
+            ? path.join(process.env.SystemRoot, "System32", "tar.exe")
+            : "tar",
+          ["-cf", "-", "-C", root, "--null", "-T", "-"],
+          { windowsHide: true },
+        ),
+        end = new Promise((ok, no) => {
+          tar.on("error", no);
+          tar.on("close", (c) => (c ? no(Error("reading the project failed")) : ok()));
+        });
+      end.catch(() => {});
+      tar.stderr.resume();
+      tar.stdin.on("error", () => {});
+      tar.stdin.end(names.map((f) => f + "\0").join(""));
+      await w.unpack(tar.stdout);
+      await end;
+    });
+    for (const f of names)
+      this.shared.seen.set(root + "|" + f, sha(fs.readFileSync(path.join(root, f))));
+    return `World ${n.id}: copied ${names.length} files (${(sum / 1048576).toFixed(1)} MB) to /work${skipped.length ? `\nSkipped: ${skipped.slice(0, 20).join(", ")}${skipped.length > 20 ? ` and ${skipped.length - 20} more` : ""}` : ""}`;
   }
   // ---- running ahead ----
   // Agents repeat themselves: change a file, run the tests, change a file, run the tests. After each step
@@ -211,6 +280,7 @@ export class Session {
     const g = process.env.ODGRA_GUESS === "0" ? null : this.next();
     if (
       !g ||
+      this.big || // it has internet, and a guess must not send anything
       g.ms > 30000 ||
       this.og.live ||
       this.og.maxLive < 2 ||
@@ -327,7 +397,7 @@ export class Session {
     world ??= this.nodes[this.at].parent ?? 0;
     const t = performance.now(),
       n = await this.go(world);
-    return `Back in world ${n.id} "${n.label}" after ${Math.round(performance.now() - t)} ms. Files, processes and memory are as they were.\n\n${this.tree()}`;
+    return `Back in world ${n.id} "${n.label}" after ${Math.round(performance.now() - t)} ms. ${this.big ? "Files are as they were. Programs that were running are not restored." : "Files, processes and memory are as they were."}\n\n${this.tree()}`;
   }
   tree() {
     const kids = {},
@@ -343,32 +413,13 @@ export class Session {
     go(this.nodes[0], 0);
     return o.slice(-120).join("\n");
   }
-  // Read /work of a world from a copy, so the world itself stays untouched.
-  async files(id, need) {
+  // Run something in a throwaway copy of a world, so the world itself stays untouched.
+  async visit(id, f) {
     const free = await this.og.slot();
     let w;
     try {
       w = await this.og.fork(this.node(id).snap);
-      const l = await w.call("sh", {
-        ms: 60000,
-        cmd: "cd /work; find . -type f ! -path '*/__pycache__/*' | sort | head -n 2000 | tr '\\n' '\\0' | xargs -0 -r sha1sum",
-      });
-      const h = Object.fromEntries(
-        l.out
-          .split("\n")
-          .filter(Boolean)
-          .map((x) => [x.slice(42).replace(/^\.\//, ""), x.slice(0, 40)]),
-      );
-      return await need(h, async (f) => {
-        if (!NAME.test(f)) return null;
-        const r = await w.call("sh", {
-          ms: 60000,
-          cmd: `[ $(wc -c < '/work/${f}') -le 300000 ] && base64 '/work/${f}'`,
-        });
-        if (r.code) return null;
-        const b = Buffer.from(r.out.replace(/\s/g, ""), "base64");
-        return b.includes(0) ? null : b.toString("utf8");
-      });
+      return await f(w);
     } finally {
       w?.kill();
       free();
@@ -376,27 +427,126 @@ export class Session {
   }
   async compare({ a, b }) {
     await this.ready();
-    const all = (list) => async (h, read) => {
-        const t = {};
-        for (const f of list) if (h[f]) t[f] = await read(f);
-        return t;
-      },
-      ha = await this.files(a, (h) => h),
-      hb = await this.files(b, (h) => h);
-    const ch = [...new Set([...Object.keys(ha), ...Object.keys(hb)])]
-        .filter((f) => ha[f] !== hb[f])
-        .slice(0, 40),
-      [A, B] = ch.length ? [await this.files(a, all(ch)), await this.files(b, all(ch))] : [{}, {}];
+    const both = (f) => Promise.all([this.visit(a, f), this.visit(b, f)]);
+    let [ha, hb] = await both((w) => scan(w, this.big));
+    const differ = () =>
+      [...new Set([...Object.keys(ha), ...Object.keys(hb)])].filter((f) => ha[f] !== hb[f]).sort();
+    let ch = differ();
+    if (this.big) {
+      [ha, hb] = await both((w) => hash(w, ch));
+      ch = differ();
+    }
+    const more = ch.length - 40;
+    ch = ch.slice(0, 40);
+    const [A, B] = ch.length
+      ? await both(async (w) => {
+          const o = {};
+          for (const f of ch) o[f] = decode(await bytes(w, f));
+          return o;
+        })
+      : [{}, {}];
     const out = ch.map((f) => {
       if (A[f] === null || B[f] === null) return `${f}: changed (large or not text)`;
       const d = diffFiles({ [f]: A[f] ?? "" }, { [f]: B[f] ?? "" })[f] || [];
       return `${f}${A[f] === undefined ? ` (only in ${b})` : B[f] === undefined ? ` (only in ${a})` : ""}\n${cut(d.map((x) => `${x.op}${x.line} ${x.text}`).join("\n"), 4000)}`;
     });
+    if (more > 0) out.push(`and ${more} more changed files`);
     const x = this.nodes[a],
       y = this.nodes[b],
       o = (n) => cut(n.out || "(none)", 1500);
-    return `World ${a} "${x.label}" and world ${b} "${y.label}"\n${out.length ? out.join("\n\n") : "The files in /work are the same."}${(x.out || "") !== (y.out || "") ? `\n\nOutput of ${a}:\n${o(x)}\n\nOutput of ${b}:\n${o(y)}` : ""}`;
+    return `World ${a} "${x.label}" and world ${b} "${y.label}"\n${out.length ? cut(out.join("\n\n"), 24000) : "The files in /work are the same."}${(x.out || "") !== (y.out || "") ? `\n\nOutput of ${a}:\n${o(x)}\n\nOutput of ${b}:\n${o(y)}` : ""}`;
   }
+  // ---- joining two worlds ----
+  // The last stored moment both worlds come from.
+  origin(a, b) {
+    const up = new Set();
+    for (let n = this.nodes[a]; n; n = this.nodes[n.parent]) up.add(n.id);
+    let n = this.nodes[b];
+    while (n && !(up.has(n.id) && n.snap)) n = this.nodes[n.parent];
+    if (!n) throw Error("the moment where these worlds split is no longer stored");
+    return n.id;
+  }
+  async merge({ a, b, check, resolve = {}, seconds }) {
+    await this.ready();
+    a ??= this.at;
+    this.node(a);
+    this.node(b);
+    const base = this.origin(a, b);
+    if (base === a || base === b)
+      return `Nothing to join: world ${base} is an earlier moment of the other one, which already contains it.`;
+    for (const f of Object.keys(resolve)) if (!NAME.test(f)) throw Error(`bad file name ${f}`);
+    const at = { base, a, b },
+      J = await gather((s, f) => this.visit(at[s], f), this.big),
+      open = J.clashes.filter((c) => !Object.hasOwn(resolve, c.file)),
+      settled = { ...J, clashes: open, files: { ...J.files } };
+    for (const f of Object.keys(resolve)) delete settled.files[f];
+    if (!J.changed.b.length)
+      return `Nothing to join: world ${b} has no file changes since world ${base}.`;
+    const show = (c, i) =>
+        `${i + 1}. ${c.file}\n${c.part ? `in ${a}:\n${cut(c.a, 1200) || "(removed)"}\nin ${b}:\n${cut(c.b, 1200) || "(removed)"}` : `changed in both, or deleted in one (${a}: ${c.a === undefined ? "deleted" : "changed"}, ${b}: ${c.b === undefined ? "deleted" : "changed"})`}`,
+      clash = open.slice(0, 12).map(show).join("\n\n");
+    if (open.length && !check)
+      return `World ${a} and world ${b} disagree in ${open.length} place${open.length > 1 ? "s" : ""}. Nothing was joined. Call merge again with a check, and every way of settling it is tried, or with resolve.\n\n${clash}`;
+    const seen = new Set(),
+      tries = choices(open)
+        .map((ways) => ({ ways, built: build(settled, ways) }))
+        .filter(({ built }) => {
+          const k = JSON.stringify(built);
+          return !seen.has(k) && seen.add(k);
+        }),
+      ns = tries.map(({ ways }) => {
+        const n = this.add(
+          a,
+          `join ${a} and ${b}${ways.length ? ` (${[...new Set(ways.map((w) => WORDS[w]))].join("; ")})` : ""}`,
+        );
+        n.joined = b;
+        return n;
+      });
+    // Packed before a slot is taken: packing needs a world of its own.
+    const packs = new Map(),
+      pack = (fs) => {
+        const k = fs.join("\n");
+        if (!packs.has(k)) packs.set(k, J.pack(fs));
+        return packs.get(k);
+      };
+    await Promise.all(
+      tries.map(async ({ built }, i) => {
+        const n = ns[i],
+          packed = await pack(built.take),
+          free = await this.og.slot();
+        let w;
+        try {
+          w = await this.og.fork(this.node(a).snap);
+          await apply(w, { files: { ...built.files, ...resolve } }, packed);
+          let r = { code: 0, out: "", ms: 0 };
+          if (check) r = await this.exec(w, check, seconds);
+          if (r.late) throw Error("the check ran too long");
+          Object.assign(n, { code: r.code, out: r.out, ms: r.ms });
+          await this.store(n, w);
+          n.status = r.code ? "failed" : check ? "passed" : "ok";
+        } catch (e) {
+          n.status = "dead";
+          n.why = e.message;
+        } finally {
+          w?.kill();
+          free();
+        }
+      }),
+    );
+    const good = ns.filter((n) => n.status === "passed" || n.status === "ok"),
+      line = (n) =>
+        `World ${n.id} "${n.label}": ${n.status}${n.why ? ", " + n.why : ""}${n.out ? "\n" + cut(n.out, 1500) : ""}`,
+      head = `Joined world ${a} (${J.changed.a.length} changed files) and world ${b} (${J.changed.b.length} changed files), which split at world ${base}.`,
+      where = open.length ? `\n\nThey disagreed here:\n\n${clash}` : "";
+    if (good.length === 1) {
+      await this.go(good[0].id);
+      return `${head} ${check ? "The check passes." : "They did not touch the same lines. That does not prove that they work together, so run your tests."} You are now in world ${good[0].id}.${open.length ? ` ${ns.length} ways to settle ${open.length} conflict${open.length > 1 ? "s" : ""} were tried and only this one passed.` : ""}\n\n${ns.map(line).join("\n")}${where}`;
+    }
+    if (good.length)
+      return `${head} ${good.length} of ${ns.length} ways to settle the conflicts pass the check, so the check cannot decide. Use compare on them, then keep one. You are still in world ${this.at}.\n\n${ns.map(line).join("\n")}${where}`;
+    return `${head} ${open.length ? `None of the ${ns.length} ways to settle the conflicts passes the check. Write the file yourself and pass it in resolve.` : "The changes fit together as text, but the check fails. The two changes do not work together."} You are still in world ${this.at}.\n\n${ns.map(line).join("\n")}${where}`;
+  }
+
   async keep({ world, save, project, overwrite }) {
     await this.ready();
     this.node(world);
@@ -406,20 +556,22 @@ export class Session {
     }
     const root = this.project(project),
       todo = save.map((f) => [slash(f), this.inside(root, slash(f))]);
-    const got = await this.files(world, async (h, read) => {
+    const got = await this.visit(world, async (w) => {
       const o = {};
       for (const [f] of todo) {
-        if (!h[f]) throw Error(`${f} does not exist in /work of world ${world}`);
-        o[f] = await read(f);
-        if (o[f] === null) throw Error(`${f} is too large or not text`);
+        const b = await bytes(w, f, this.big ? 20 << 20 : 300000);
+        if (b === undefined) throw Error(`${f} does not exist in /work of world ${world}`);
+        if (b === null) throw Error(`${f} is too large`);
+        o[f] = Buffer.from(b, "base64");
       }
       return o;
     });
+    const { seen } = this.shared;
     for (const [f, full] of todo)
       if (fs.existsSync(full)) {
-        const now = fs.readFileSync(full, "utf8");
-        if (now === got[f] || overwrite) continue;
-        const old = this.seen.get(root + "|" + f);
+        const now = sha(fs.readFileSync(full));
+        if (now === sha(got[f]) || overwrite) continue;
+        const old = seen.get(root + "|" + f);
         if (old === undefined)
           throw Error(
             `${f} already exists in the project and Odgra has not read it yet. Nothing was written. Call put with this file, make sure the new version keeps what it needs, then call keep again.`,
@@ -433,13 +585,17 @@ export class Session {
     for (const [f, full] of todo) {
       fs.mkdirSync(path.dirname(full), { recursive: true });
       fs.writeFileSync(full, got[f]);
-      this.seen.set(root + "|" + f, got[f]);
+      seen.set(root + "|" + f, sha(got[f]));
     }
     return `You are now in world ${world}. Written to the project: ${todo.map((x) => x[0]).join(", ")}`;
   }
 
   // ---- the worst day, and who broke it ----
   async storm({ command, seconds }) {
+    if (this.big)
+      throw Error(
+        "storm needs the small computer. Call machine with kind small, then put the files there",
+      );
     await this.live();
     const from = this.node(this.at);
     return weather.report(await weather.storm(this.og, { from: from.snap, command, seconds }));
@@ -449,16 +605,8 @@ export class Session {
     const steps = [];
     for (let n = this.nodes[this.at]; n; n = this.nodes[n.parent]) if (n.snap) steps.unshift(n);
     const test = async (n) => {
-      const free = await this.og.slot();
-      let w;
-      try {
-        w = await this.og.fork(n.snap);
-        const r = await this.exec(w, check, seconds);
-        return r.late ? null : r.code === 0;
-      } finally {
-        w?.kill();
-        free();
-      }
+      const r = await this.visit(n.id, (w) => this.exec(w, check, seconds));
+      return r.late ? null : r.code === 0;
     };
     const r = await blame(steps, test, Math.max(1, Math.min(4, this.og.maxLive)));
     if (!r.bad) return `No culprit found: ${r.reason}.`;
@@ -480,6 +628,7 @@ export class Session {
     }
   }
   async share({ title, allow_secrets }) {
+    if (this.big) throw Error("only the small computer can become a link");
     const w = await this.live(),
       s = await w.call("save"),
       f = {
@@ -526,7 +675,7 @@ export class Session {
       f = slash(file),
       { files, skipped } = this.read(root, [f, ...(support || [])]);
     if (!files[f]) throw Error(skipped.join("; ") || "file not found");
-    for (const x in files) this.seen.set(root + "|" + x, files[x]); // the agent has seen this version
+    for (const x in files) this.shared.seen.set(root + "|" + x, sha(files[x])); // the agent has seen this version
     await this.og.load();
     return arena.report(
       await arena.check(this.og, { file: f, files, rivals: rivals || [], calls }),
