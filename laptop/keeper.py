@@ -501,6 +501,55 @@ class Keeper:
             raise RuntimeError("unpacking failed: " + err.decode("utf8", "replace")[-300:])
         return {}
 
+    def expose(self, w, port):
+        """Make a port of the world reachable at 127.0.0.1 of this machine, which Windows forwards.
+        Each connection is made from inside the world's network, so servers that listen on its
+        localhost only are reached too."""
+        x = self.worlds[w]
+        if port in x.setdefault("shown", {}):
+            return {"port": x["shown"][port].getsockname()[1]}
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(64)
+        x["shown"][port] = srv
+        where = f"/run/netns/og{x['net']}"
+
+        def pipe(a, b):
+            try:
+                while d := a.recv(65536):
+                    b.sendall(d)
+            except OSError:
+                pass
+            for s in (a, b):
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+        def one(c):
+            try:
+                with open(where) as f:
+                    os.setns(f.fileno(), NEWNET)  # this thread only
+                t = socket.create_connection(("127.0.0.1", port), 10)
+            except OSError:
+                return c.close()
+            threading.Thread(target=pipe, args=(t, c), daemon=True).start()
+            pipe(c, t)
+            c.close()
+            t.close()
+
+        def serve():
+            while True:
+                try:
+                    c, _ = srv.accept()
+                except OSError:
+                    return
+                threading.Thread(target=one, args=(c,), daemon=True).start()
+
+        threading.Thread(target=serve, daemon=True).start()
+        return {"port": srv.getsockname()[1]}
+
     def net(self, w, clear=False):
         """Which hosts the world has talked to since it started, or since the last clear."""
         return self.eye.report(address(self.worlds[w]["net"]), clear)
@@ -508,6 +557,8 @@ class Keeper:
     def kill(self, w):
         x = self.worlds.pop(w, None)
         if x:
+            for srv in x.get("shown", {}).values():
+                srv.close()
             self.stop(x["group"])
             self.unplug(x["net"])
             do("btrfs", "subvolume", "delete", x["root"])
@@ -538,7 +589,7 @@ def serve():
 
     def one(q):
         try:
-            if q["op"] not in ("fork", "sh", "save", "feed", "kill", "drop", "net"):
+            if q["op"] not in ("fork", "sh", "save", "feed", "kill", "drop", "net", "expose"):
                 raise RuntimeError("no such request")
             say({"id": q["id"], "r": getattr(k, q["op"])(**q["args"])})
         except Exception as e:

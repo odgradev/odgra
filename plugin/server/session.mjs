@@ -9,6 +9,7 @@ import { upgrade } from "./upgrade.mjs";
 import { runtime } from "./runtime.mjs";
 import { GitHub, shapes, repoOf, token } from "./github.mjs";
 import { Lookout } from "./lookout.mjs";
+import { Router } from "./preview.mjs";
 const { diffFiles } = await load("diff.js"),
   S = await load("share.js"),
   arena = await load("arena.js"),
@@ -667,6 +668,64 @@ export class Session {
     if (r.same)
       return `Nothing to propose: the files of world ${world} are the same as on ${r.base}.`;
     return `Opened pull request #${r.number} on ${repo}: ${r.url}\nBranch ${r.branch} into ${r.base}, ${list.length} file${list.length > 1 ? "s" : ""}: ${list.join(", ")}. The project on this computer was not changed.`;
+  }
+
+  // ---- a web server of a world, shown in the browser ----
+  async preview({ world, command, port, stop, share }) {
+    if (!this.big)
+      throw Error(
+        "preview needs the laptop or cloud machine. Call machine with kind laptop or cloud",
+      );
+    await this.ready();
+    this.previews ??= new Map();
+    world ??= this.at;
+    const old = this.previews.get(world);
+    if (stop) {
+      if (!old) return `World ${world} is not shown.`;
+      old.w.kill();
+      this.previews.delete(world);
+      this.router?.remove(world);
+      return `World ${world} is no longer shown.`;
+    }
+    if (!command || !port) throw Error("give the command that starts the server, and its port");
+    if (!old && this.previews.size >= 4)
+      throw Error(
+        `worlds ${[...this.previews.keys()].join(", ")} are shown already. Stop one with stop`,
+      );
+    const n = this.node(world);
+    old?.w.kill();
+    // A world of its own, so that the server keeps running while work goes on elsewhere.
+    const w = await this.og.fork(n.snap);
+    try {
+      await w.call("put", { path: "/odgra/preview.sh", body: command + "\n" });
+      const r = await w.call("sh", {
+        ms: 150000,
+        cmd: `cd "$(cat /odgra/cwd 2>/dev/null || echo /work)" 2>/dev/null || cd /work; [ -f /odgra/env ] && . /odgra/env; export HOST=0.0.0.0 PORT=${port}; nohup sh /odgra/preview.sh > /odgra/preview.log 2>&1 < /dev/null & i=0; while [ $i -lt 90 ]; do curl -s -o /dev/null --max-time 2 http://127.0.0.1:${port}/ && exit 0; kill -0 $! 2>/dev/null || break; sleep 1; i=$((i+1)); done; tail -c 3000 /odgra/preview.log; exit 1`,
+      });
+      if (r.code)
+        throw Error(`nothing answered on port ${port}. The server said:\n${r.out || "(nothing)"}`);
+      const { url, local } = await w.call("expose", { port });
+      this.previews.set(world, { w, port });
+      if (!local)
+        return `World ${world} is shown at ${url} (port ${port}). The address is public but hard to guess; it works until the world stops, at most 40 minutes. Stop it with preview stop.`;
+      this.router ??= new Router();
+      await this.router.start();
+      this.router.add(world, url);
+      let pub = null,
+        why = "";
+      if (share) pub = await this.router.publish().catch((e) => ((why = e.message), null));
+      const pick = `/?odgra_world=${world}`,
+        others = [...this.previews.keys()].filter((x) => x !== world);
+      return `World ${world} is shown at ${this.router.local}${pick} (port ${port}), on this computer only.${pub ? ` Public address: ${pub}${pick}. Anyone with it can open the site until the session ends.` : share ? ` No public address: ${why || "NGROK_AUTHTOKEN is not set"}.` : ""}${others.length ? ` Also shown: worlds ${others.join(", ")}; switch with ?odgra_world=N.` : ""}`;
+    } catch (e) {
+      w.kill();
+      throw e;
+    }
+  }
+  async closePreviews() {
+    for (const p of this.previews?.values() || []) p.w.kill();
+    this.previews?.clear();
+    await this.router?.close();
   }
 
   // ---- the worst day, and who broke it ----

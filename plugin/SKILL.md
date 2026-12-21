@@ -1,6 +1,6 @@
 ---
 name: odgra
-description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, upgrade, runtime, pr, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version.
+description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, upgrade, runtime, pr, preview, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version.
 ---
 
 # Odgra: a computer that forks
@@ -39,6 +39,12 @@ Call `machine` with `laptop`, `put` with `.`, then `upgrade` with the project's 
 - For an upgrade that breaks the project, `rewind` to its world, change the code there until the check passes, then `merge` it with the winning world.
 - WARNING names packages the tests never touch. Say this to the user, or write a test for them first.
 - `keep` the winning world with the files it names in `save`. Report the holes that are left. No known hole does not mean safe.
+
+## Web pages
+
+To let the user see a change, call `preview` with the world, the command that starts the server and its port, and give them the address. To compare two versions, preview both and tell them about ?odgra_world=N. Set `share` only when they ask for a link for someone else. Stop previews that are no longer needed.
+
+If the laptop machine is not installed or this computer is slow, `machine` with `cloud` works the same way on Modal, if the user has an account.
 
 ## Pull requests
 

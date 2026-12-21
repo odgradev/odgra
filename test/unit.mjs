@@ -943,4 +943,19 @@ for (let n = 2; n < 20; n++)
     /GitHub said 404 to GET \/repos\/o\/r: Not Found. The token may not reach/,
   );
 }
+{
+  // Previews: the query picks a world once, the cookie keeps it, the newest is the default.
+  const { choose } = await import("../plugin/server/preview.mjs");
+  const worlds = new Map([
+    [3, "u3"],
+    [7, "u7"],
+  ]);
+  const q = (url, cookie) => choose({ url, headers: cookie ? { cookie } : {} }, worlds);
+  assert.deepEqual(q("/a?odgra_world=3&x=1"), { id: 3, redirect: "/a?x=1" });
+  assert.deepEqual(q("/?odgra_world=9"), { id: 7, redirect: "/" });
+  assert.deepEqual(q("/b", "x=1; odgra_world=3"), { id: 3 });
+  assert.deepEqual(q("/b", "odgra_world=5"), { id: 7 });
+  assert.deepEqual(q("/b"), { id: 7 });
+  assert.deepEqual(choose({ url: "/", headers: {} }, new Map()), { id: undefined });
+}
 console.log("unit: all passed");

@@ -1,6 +1,7 @@
 // The laptop machine with the same interface as the emulator: load, fork, slot, and worlds with call and kill.
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import net from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,6 +14,11 @@ const { NAME, installed, supported } = await import(
   "file://" + path.join(dir, "machine.mjs").replace(/\\/g, "/")
 );
 export { supported };
+const reach = (port) =>
+  new Promise((r) => {
+    const c = net.connect(port, "127.0.0.1", () => (c.destroy(), r(true)));
+    c.on("error", () => r(false));
+  });
 const wsl = (cmd, ...args) =>
   spawn("wsl.exe", ["-d", NAME, "-u", "root", "--exec", "sh", "-c", cmd, "sh", ...args], {
     windowsHide: true,
@@ -92,6 +98,13 @@ export class LaptopOdgra {
           if (op === "sh") return this.ask("sh", { w, cmd: a.cmd, ms: a.ms ?? 60000 });
           if (op === "save") return this.ask("save", { w });
           if (op === "net") return this.ask("net", { w, clear: !!a.clear });
+          if (op === "expose") {
+            const { port } = await this.ask("expose", { w, port: a.port });
+            // Windows forwards a new port of the Linux machine after a moment.
+            for (let i = 0; i < 40 && !(await reach(port)); i++)
+              await new Promise((r) => setTimeout(r, 250));
+            return { url: `http://127.0.0.1:${port}`, local: true };
+          }
           if (op === "put") {
             if (!/^\/(work|odgra)\/[^'\0\n]+$/.test(a.path)) throw Error("bad path");
             const r = await this.ask("sh", {

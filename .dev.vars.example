@@ -19,3 +19,4 @@ ABUSEIPDB_API_KEY=
 URLSCAN_API_KEY=
 GITGUARDIAN_API_KEY=
 # Daily caps: INTEL_PER_IP_DAY (400), and QUOTA_<SOURCE> per source, e.g. QUOTA_SOCKET=2, QUOTA_VIRUSTOTAL=450
+# Read by the plugin and its tests, not by the server: GITHUB_TOKEN (pr), MODAL_TOKEN_ID and MODAL_TOKEN_SECRET (cloud machine), NGROK_AUTHTOKEN (public previews)

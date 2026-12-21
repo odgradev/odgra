@@ -16,10 +16,17 @@ const project = str("Absolute path of the project folder. Codex must pass it the
 const safe = { destructiveHint: false, openWorldHint: false };
 const T = {
   machine: [
-    "Choose the computer that the other tools use. small (default): an emulator with Python 3.14 and busybox, no internet, programs and memory can be rewound. laptop: full speed Ubuntu with internet, git, Node 22, npm, Python 3.14 with pip, and a C compiler, for whole projects and real test suites. Its copies include the whole disk but not running programs. Each keeps its own worlds, and switching loses nothing.",
-    obj({ kind: { type: "string", enum: ["small", "laptop"], description: "small or laptop" } }, [
-      "kind",
-    ]),
+    "Choose the computer that the other tools use. small (default): an emulator with Python 3.14 and busybox, no internet, programs and memory can be rewound. laptop: full speed Ubuntu with internet, git, Node 22, npm, Python 3.14 with pip, and a C compiler, for whole projects and real test suites. Its copies include the whole disk but not running programs. cloud: the same kind of computer on Modal, for when this one is busy or has no WSL: Debian with Node 22, Python 3.11, git and a compiler, copies in under a second after a few seconds of saving; it needs the user's Modal account (MODAL_TOKEN_ID and MODAL_TOKEN_SECRET) and the project is uploaded there. Each keeps its own worlds, and switching loses nothing.",
+    obj(
+      {
+        kind: {
+          type: "string",
+          enum: ["small", "laptop", "cloud"],
+          description: "small, laptop or cloud",
+        },
+      },
+      ["kind"],
+    ),
     safe,
   ],
   put: [
@@ -182,6 +189,24 @@ const T = {
     ),
     { destructiveHint: false, openWorldHint: true },
   ],
+  preview: [
+    "Start a web server in a copy of a world and give an address to open it in the browser, so the user can look at a version before keeping it. Several worlds can be shown at once and compared. On the laptop machine the address works on this computer only, unless share is set and NGROK_AUTHTOKEN is set, which makes it public through ngrok. On the cloud machine the address is always public but hard to guess.",
+    obj(
+      {
+        world: num("World number, default the current one"),
+        command: str(
+          "Command that starts the server, for example npm run dev. HOST and PORT are set for it",
+        ),
+        port: num("Port the server listens on"),
+        share: yes(
+          "Also make it public through ngrok. Only when the user asked for a link for others",
+        ),
+        stop: yes("Stop showing this world"),
+      },
+      [],
+    ),
+    { destructiveHint: false, openWorldHint: true },
+  ],
   upgrade: [
     "Find installed npm or pip packages with known vulnerabilities, try the fixes in separate worlds, and keep only versions that pass the project's own tests. Names the upgrade that breaks the project, and says when the tests never touch an upgraded package. Ranks holes attacked in the wild (CISA KEV) and with public exploits first, stops before installing known malware or code Socket finds hostile, and traces the new versions to their source (signed provenance, OpenSSF Scorecard, VirusTotal). Needs the laptop machine and the project in /work. Sends names and versions of public packages and CVE ids to OSV.dev, deps.dev, FIRST.org and the Odgra server (ODGRA_URL), which asks CISA, NVD, Vulners, Socket, VirusTotal and MalwareBazaar; without the server they are asked directly.",
     obj({
@@ -261,6 +286,12 @@ async function call({ name, arguments: a = {} }) {
     const { Session } = await import("./session.mjs");
     sessions.small ??= new Session();
     if (name === "machine") {
+      if (a.kind === "cloud" && !sessions.cloud) {
+        const { CloudOdgra } = await import("./cloud-engine.mjs"),
+          cloud = new CloudOdgra();
+        await cloud.load();
+        sessions.cloud = new Session({ laptop: cloud, shared: sessions.small.shared });
+      }
       if (a.kind === "laptop" && !sessions.laptop) {
         const { LaptopOdgra } = await import("./laptop-engine.mjs"),
           laptop = new LaptopOdgra();
@@ -324,7 +355,10 @@ createInterface({ input: process.stdin })
   })
   .on("close", () =>
     chain.finally(async () => {
-      await sessions.laptop?.og.close();
+      for (const s of [sessions.laptop, sessions.cloud]) {
+        await s?.closePreviews().catch(() => {});
+        await s?.og.close();
+      }
       process.exit(0);
     }),
   );
