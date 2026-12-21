@@ -162,6 +162,19 @@ const T = {
     ),
     safe,
   ],
+  upgrade: [
+    "Find installed npm or pip packages with known vulnerabilities, try the fixes in separate worlds, and keep only versions that pass the project's own tests. Names the upgrade that breaks the project, and says when the tests never touch an upgraded package. Stops before installing known malware. Needs the laptop machine and the project in /work. Sends names and versions of public packages to OSV.dev, deps.dev and FIRST.org.",
+    obj({
+      check: str(
+        "Shell command that runs the project's tests, started in the folder. Exit code 0 means they pass. Without it the vulnerabilities are only listed",
+      ),
+      folder: str("Folder under /work with package.json or requirements.txt, default /work"),
+      kind: { type: "string", enum: ["npm", "pip"], description: "Only if the folder has both" },
+      packages: arr(str("Package name"), "Fix only these packages"),
+      seconds: num("Time limit for one run of the check, default 120, at most 240"),
+    }),
+    { destructiveHint: false, openWorldHint: true },
+  ],
   share: [
     "Upload the current computer as an encrypted link that opens it in a browser, still running. This publishes it: call it only when the user asked for a link. It stops if it finds secrets.",
     obj({

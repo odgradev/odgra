@@ -22,7 +22,7 @@
     "test": "node test/unit.mjs && node test/engine.mjs && node test/fork.mjs && node test/life.mjs && node test/typing.mjs && node test/check.mjs && node test/check.mjs --second && node test/storm.mjs",
     "test:server": "node test/server.mjs",
     "test:live": "node test/link.mjs && node test/plugin.mjs",
-    "test:laptop": "node test/laptop.mjs"
+    "test:laptop": "node test/laptop.mjs && node test/upgrade.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0"

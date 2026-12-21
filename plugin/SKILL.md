@@ -1,6 +1,6 @@
 ---
 name: odgra
-description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, share). Use when two or more fixes are plausible, before a destructive or uncertain command, or after writing Python functions whose correctness matters.
+description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, upgrade, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, or to fix vulnerable or outdated npm and pip packages.
 ---
 
 # Odgra: a computer that forks
@@ -27,6 +27,15 @@ If the work needs packages, network, Node or a whole project, call `machine` wit
 ## Scripts that write files
 
 Before you call a script done that saves data, copies files or handles dates, `put` it with small sample data and call `storm` with its command. Fix every PROBLEM. For `changed`, decide from the task whether the program should have refused, and ask the user if the task does not say.
+
+## Vulnerable packages
+
+Call `machine` with `laptop`, `put` with `.`, then `upgrade` with the project's test command as `check`.
+
+- STOPPED means the project depends on malware. Nothing was installed. Tell the user before anything else.
+- For an upgrade that breaks the project, `rewind` to its world, change the code there until the check passes, then `merge` it with the winning world.
+- WARNING names packages the tests never touch. Say this to the user, or write a test for them first.
+- `keep` the winning world with the files it names in `save`. Report the holes that are left. No known hole does not mean safe.
 
 ## Checking finished code
 

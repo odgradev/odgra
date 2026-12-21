@@ -229,4 +229,128 @@ for (let n = 2; n < 20; n++)
   assert.deepEqual(all[0], { files: { x: "1\n2\na\nb" }, take: ["fresh"] });
   assert.deepEqual(all[3], { files: { x: "1\n2\nb" }, take: ["fresh", "bin", "gone"] });
 }
+{
+  const { order, usable, climb, join, digest } = await import("../plugin/server/advisories.mjs"),
+    { readLock, readPip, editManifest, editRequirements, together } =
+      await import("../plugin/server/upgrade.mjs");
+  const sorted = [
+    "1.0.0-rc.2",
+    "1.0.0-rc.10",
+    "1.0.0",
+    "1.0.0.post1",
+    "1.2",
+    "1.10.0",
+    "2.0b1",
+    "2.0",
+  ];
+  assert.deepEqual([...sorted].reverse().sort(order), sorted);
+  const day = 864e5,
+    v = (version, age, old = false) => ({ version, at: 100 * day - age * day, old }),
+    names = (l) => l.map((x) => x.version);
+  // no preview, deprecated or days old release, unless nothing else is left
+  assert.deepEqual(
+    names(
+      usable(
+        [v("1.0", 90), v("1.1", 50), v("1.2", 40, true), v("2.0-rc.1", 30), v("2.0", 1)],
+        "1.0",
+        100 * day,
+      ),
+    ),
+    ["1.1"],
+  );
+  assert.deepEqual(names(usable([v("1.0", 90), v("1.1", 1)], "1.0", 100 * day)), ["1.1"]);
+  assert.deepEqual(climb(["1.3", "1.2", "2.0", "3.1"], "1.0"), ["1.2", "2.0", "3.1"]);
+  assert.deepEqual(climb(["0.3.1", "0.4.0"], "0.3.0"), ["0.3.1", "0.4.0"]);
+  const a = digest({
+      id: "GHSA-1",
+      aliases: ["CVE-2020-1"],
+      summary: "s",
+      database_specific: { severity: "HIGH" },
+    }),
+    b = digest({ id: "PYSEC-1", aliases: ["CVE-2020-1"] }),
+    c = digest({ id: "MAL-1" });
+  assert.equal(digest({ id: "GHSA-2", withdrawn: "2020" }), null);
+  const holes = join([b, c, a]);
+  assert.equal(holes.length, 2);
+  assert.ok(holes.some((h) => h.malware) && holes.some((h) => h.level === 3 && h.title === "s"));
+
+  const npm = "https://registry.npmjs.org/x.tgz",
+    lock = {
+      packages: {
+        "": {},
+        "node_modules/a": { version: "1.0.0", resolved: npm, dependencies: { b: "1", c: "1" } },
+        "node_modules/a/node_modules/b": {
+          version: "1.0.0",
+          resolved: npm,
+          dependencies: { c: "1" },
+        },
+        "node_modules/b": { version: "2.0.0", resolved: npm },
+        "node_modules/c": { version: "1.0.0", resolved: npm },
+        "node_modules/@corp/x": { version: "1.0.0", resolved: "https://npm.corp.example/x.tgz" },
+        "node_modules/local": { link: true, resolved: "local" },
+      },
+    },
+    got = readLock(
+      JSON.stringify(lock),
+      JSON.stringify({ dependencies: { a: "^1", b: "^2", "@corp/x": "1" } }),
+    );
+  assert.equal(got.hidden, 1);
+  assert.ok(!got.list.some((p) => p.name === "@corp/x"));
+  assert.deepEqual(
+    got.list.map((p) => [p.at, p.direct, p.via]),
+    [
+      ["node_modules/a", true, []],
+      ["node_modules/a/node_modules/b", false, ["a"]],
+      ["node_modules/b", true, []],
+      ["node_modules/c", false, ["a"]],
+    ],
+  );
+  assert.equal(
+    editManifest(
+      '{\r\n\t"dependencies": {\r\n\t\t"a": "~1.0",\r\n\t\t"b": "1.0",\r\n\t\t"c": "github:x/y"\r\n\t}\r\n}\r\n',
+      {
+        set: { a: "2.0.0", b: "2.0.0", c: "2.0.0" },
+      },
+    ),
+    '{\r\n\t"dependencies": {\r\n\t\t"a": "~2.0.0",\r\n\t\t"b": "2.0.0",\r\n\t\t"c": "github:x/y"\r\n\t}\r\n}\r\n',
+  );
+  assert.deepEqual(
+    editRequirements(
+      {
+        "requirements.txt":
+          '# a\nFlask[async]>=2,<3 ; python_version > "3.8"  # web\n-r more.txt\nurllib3',
+        "more.txt": "Typing_Extensions~=4.0\n",
+      },
+      { flask: "3.1.0", "typing-extensions": "4.9", idna: "3.7" },
+    ),
+    {
+      "requirements.txt":
+        '# a\nFlask[async]==3.1.0 ; python_version > "3.8"  # web\n-r more.txt\nurllib3\nidna==3.7\n',
+      "more.txt": "Typing_Extensions==4.9\n",
+    },
+  );
+  assert.deepEqual(
+    readPip(
+      [
+        { name: "Requests", version: "2", needs: ["urllib3"] },
+        { name: "urllib3", version: "1", needs: [] },
+        { name: "mine", version: "1", needs: [], own: true },
+        { name: "pip", version: "9", needs: [] },
+      ],
+      ["requests", "mine"],
+    ).list.map((p) => [p.name, p.direct, p.via]),
+    [
+      ["requests", true, []],
+      ["urllib3", false, ["requests"]],
+    ],
+  );
+  assert.deepEqual(
+    together([{ set: { a: "1.9" } }, { set: { a: "1.10" }, update: ["b"] }, { update: ["b"] }]),
+    {
+      set: { a: "1.10" },
+      update: ["b"],
+      override: {},
+    },
+  );
+}
 console.log("unit: all passed");

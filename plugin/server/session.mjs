@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { NodeOdgra, load } from "./node-engine.mjs";
+import { upgrade } from "./upgrade.mjs";
 const { diffFiles } = await load("diff.js"),
   S = await load("share.js"),
   arena = await load("arena.js"),
@@ -614,6 +615,24 @@ export class Session {
       ? ` The check could not run in between, so ${r.between.map((n) => n.id).join(", ")} are suspects too.`
       : "";
     return `World ${r.bad.id} "${r.bad.label}" broke it. The check passes in world ${r.good.id} and fails from ${r.bad.id} on.${gap} Tested ${r.tested} of ${steps.length} worlds.\n\n${await this.compare({ a: r.good.id, b: r.bad.id })}\n\nYou are still in world ${this.at}. Use rewind with world ${r.good.id} to go back to before it broke.`;
+  }
+
+  // ---- vulnerable packages ----
+  good(f) {
+    return NAME.test(f) && !NEVER.test(f);
+  }
+  // A text file of a world, undefined when it is not there.
+  async text(w, f) {
+    const b = await bytes(w, f, 40 << 20);
+    if (b === null) throw Error(`${f} is too large`);
+    return b && Buffer.from(b, "base64").toString("utf8");
+  }
+  async upgrade(a) {
+    if (!this.big)
+      throw Error(
+        "upgrade needs the laptop machine. Call machine with kind laptop, then put the project there",
+      );
+    return upgrade(this, a);
   }
 
   // ---- links and code checks ----

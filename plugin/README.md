@@ -7,6 +7,7 @@ A private Linux computer your coding agent can split, rewind and compare. It run
 - **Try many fixes at once.** `fork` copies the whole running computer, tries a different idea in each copy and runs the same check in all of them.
 - **Join two tries.** `merge` puts the file changes of two worlds together. Where they conflict, it builds every way to settle it and lets your check decide.
 - **Work on whole projects.** `machine` switches to full-speed Ubuntu with internet, git, Node, Python and a compiler, still with copies in about 0.1 s. Install it once with `node laptop/machine.mjs install` from this folder. Windows with WSL 2 only for now.
+- **Upgrade vulnerable packages safely.** `upgrade` finds npm and pip packages with known holes, tries the fixes in separate worlds and keeps the versions your tests accept. It names the upgrade that breaks the project, and tells you when your tests never touch an upgraded package. Needs the laptop machine. Names and versions of public packages are sent to OSV.dev, deps.dev and FIRST.org.
 - **Undo anything.** Every command is a step. `rewind` brings back files, processes and memory.
 - **Check finished Python code.** `check` races it against independent versions on hundreds of inputs and shows where they disagree.
 - **Run a script on its worst day.** `storm` kills it after each file change, fills the disk, removes and cuts its data files and moves the clock to 29 February and past 2038.
