@@ -88,7 +88,7 @@ npm run setup   # downloads Alpine packages, boots Linux once, saves the snapsho
 npm run dev     # http://localhost:8787
 ```
 
-The computer and undo work without any key. Repairs and rival versions come from a model: copy `.dev.vars.example` to `.dev.vars` and add a key.
+The computer and undo work without any key. Repairs and rival versions come from a model: copy `.dev.vars.example` to `.dev.vars` and add at least one key. Claude is asked first; Gemini, Cerebras, OpenRouter, NVIDIA and Groq follow in that order when it is missing, refuses or gives no usable answer.
 
 ## Use it from a coding agent
 

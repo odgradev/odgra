@@ -90,27 +90,32 @@ export async function ask(env, { system, content, schema, read, onText }, fetche
     return done({ error: "bad reply" });
   }
 }
-const claude = async (env, q, f, each) => ({
-  proposals: [],
-  rejected: 0,
-  ...(await ask(
-    env,
-    {
-      system: q.crash ? ALIVE : SYSTEM,
-      content: prompt(q),
-      schema: SCHEMA,
-      read: (t) => parse(t, q.files, q.n),
-      onText: each && live(q, each),
-    },
-    f,
-  )),
-});
-const PROVIDERS = [
+// Fallbacks after Claude, in order. All speak the OpenAI chat format. paid: the call costs money, so it counts toward the daily budget.
+export const PROVIDERS = [
   {
     id: "gemini",
     key: "GEMINI_API_KEY",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    model: (e) => e.GEMINI_MODEL || "gemini-3.5-flash",
+    model: (e) => e.GEMINI_MODEL || "gemini-4-hydrogen",
+  },
+  {
+    id: "cerebras",
+    key: "CEREBRAS_API_KEY",
+    url: "https://api.cerebras.ai/v1/chat/completions",
+    model: (e) => e.CEREBRAS_MODEL || "qwen-3.8-27b",
+  },
+  {
+    id: "openrouter",
+    key: "OPENROUTER_API_KEY",
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    model: (e) => e.OPENROUTER_MODEL || "openai/gpt-6.2-sol",
+    paid: true,
+  },
+  {
+    id: "nvidia",
+    key: "NVIDIA_API_KEY",
+    url: "https://integrate.api.nvidia.com/v1/chat/completions",
+    model: (e) => e.NVIDIA_MODEL || "qwen/qwen4-35b-a3b",
   },
   {
     id: "groq",
@@ -123,6 +128,94 @@ export const available = (env) => [
   ...(env.ANTHROPIC_API_KEY ? ["claude"] : []),
   ...PROVIDERS.filter((p) => env[p.key]).map((p) => p.id),
 ];
+// Claude first, then every configured fallback in order, until read() gives an answer that usable() accepts.
+// Each fallback gets a second try after a server error or an unusable answer. Throws with status 503 when no key is set.
+export async function chain(
+  env,
+  { system, content, schema, read, usable, onText },
+  fetcher,
+  budget,
+) {
+  const errors = [];
+  if (env.ANTHROPIC_API_KEY) {
+    if (budget && !(await budget.left())) errors.push("claude: daily budget reached");
+    else
+      try {
+        const o = await ask(env, { system, content, schema, read, onText }, fetcher);
+        await budget?.add(o.usd);
+        if (!o.error && usable(o)) return o;
+        errors.push("claude: " + (o.error || "no usable answer"));
+      } catch (e) {
+        errors.push(
+          e instanceof Anthropic.APIError ? `claude ${e.status ?? "connection"}` : "claude: failed",
+        );
+      }
+  }
+  fetcher ??= fetch;
+  for (const p of PROVIDERS) {
+    if (!env[p.key]) continue;
+    if (p.paid && budget && !(await budget.left())) {
+      errors.push(`${p.id}: daily budget reached`);
+      continue;
+    }
+    for (let i = 0; i < 2; i++) {
+      const t = Date.now(),
+        model = p.model(env);
+      try {
+        const r = await fetcher(p.url, {
+          method: "POST",
+          signal: AbortSignal.timeout(60000),
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${env[p.key]}` },
+          body: JSON.stringify({
+            model,
+            max_tokens: 16000,
+            temperature: i ? 0.9 : 0.6,
+            response_format: { type: "json_object" },
+            messages: [
+              {
+                role: "system",
+                content: `${system}\nThe JSON must match this JSON Schema: ${JSON.stringify(schema)}`,
+              },
+              { role: "user", content },
+            ],
+            ...(p.paid ? { usage: { include: true } } : {}),
+          }),
+        });
+        if (!r.ok) {
+          errors.push(`${p.id} ${r.status}`);
+          if (r.status < 500) break;
+          continue;
+        }
+        const j = await r.json(),
+          usd = +j.usage?.cost || 0;
+        if (usd) await budget?.add(usd);
+        let o;
+        try {
+          o = read(j.choices?.[0]?.message?.content || "");
+        } catch {}
+        if (!o || !usable(o)) {
+          errors.push(`${p.id}: no usable answer`);
+          continue;
+        }
+        return {
+          ...o,
+          provider: p.id,
+          model,
+          ms: Date.now() - t,
+          tokens: j.usage?.total_tokens ?? null,
+          usd,
+        };
+      } catch (e) {
+        const slow = e.name === "TimeoutError";
+        errors.push(`${p.id}: ${slow ? "timeout" : "bad reply"}`);
+        if (slow) break;
+      }
+    }
+  }
+  throw Object.assign(Error(errors.join(", ") || "no AI key configured"), {
+    status: errors.length ? 502 : 503,
+  });
+}
 const SYSTEM = `You repair Python programs inside a system that tests every idea in its own copy of a Linux machine.
 Propose the requested number of DIFFERENT hypotheses about what is wrong. Each one is tested separately, so diversity matters: vary the suspected cause or the approach, not the wording. A proposal may fix several bugs at once.
 Rules:
@@ -285,68 +378,17 @@ export function live({ files, n }, each) {
 }
 // budget: { left(): boolean, add(usd) } enforces the daily spending limit.
 // each(proposal) is called as soon as a proposal is complete, before the rest is written.
-export async function ideas(env, q, fetcher, budget, each) {
-  const errors = [];
-  if (env.ANTHROPIC_API_KEY) {
-    if (budget && !(await budget.left())) errors.push("claude: daily budget reached");
-    else
-      try {
-        const o = await claude(env, q, fetcher, each);
-        await budget?.add(o.usd);
-        if (o.proposals.length) return o;
-        errors.push("claude: " + (o.error || "no usable proposal"));
-      } catch (e) {
-        errors.push(
-          e instanceof Anthropic.APIError ? `claude ${e.status ?? "connection"}` : "claude: failed",
-        );
-      }
-  }
-  fetcher ??= fetch;
-  for (const p of PROVIDERS) {
-    if (!env[p.key]) continue;
-    for (let i = 0; i < 2; i++) {
-      const t = Date.now(),
-        model = p.model(env);
-      let r;
-      try {
-        r = await fetcher(p.url, {
-          method: "POST",
-          signal: AbortSignal.timeout(45000),
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${env[p.key]}` },
-          body: JSON.stringify({
-            model,
-            temperature: i ? 0.9 : 0.6,
-            response_format: { type: "json_object" },
-            messages: [
-              { role: "system", content: q.crash ? ALIVE : SYSTEM },
-              { role: "user", content: prompt(q) },
-            ],
-          }),
-        });
-        if (!r.ok) {
-          errors.push(`${p.id} ${r.status}`);
-          if (r.status < 500) break;
-          continue;
-        }
-        const j = await r.json(),
-          o = parse(j.choices?.[0]?.message?.content || "", q.files, q.n);
-        if (!o.proposals.length) {
-          errors.push(`${p.id}: no usable proposal`);
-          continue;
-        }
-        return {
-          ...o,
-          provider: p.id,
-          model,
-          ms: Date.now() - t,
-          tokens: j.usage?.total_tokens ?? null,
-        };
-      } catch (e) {
-        errors.push(`${p.id}: ${e.name === "TimeoutError" ? "timeout" : "bad reply"}`);
-      }
-    }
-  }
-  throw Object.assign(Error(errors.join(", ") || "no AI key configured"), {
-    status: errors.length ? 502 : 503,
-  });
-}
+export const ideas = (env, q, fetcher, budget, each) =>
+  chain(
+    env,
+    {
+      system: q.crash ? ALIVE : SYSTEM,
+      content: prompt(q),
+      schema: SCHEMA,
+      read: (t) => parse(t, q.files, q.n),
+      usable: (o) => o.proposals?.length > 0,
+      onText: each && live(q, each),
+    },
+    fetcher,
+    budget,
+  );

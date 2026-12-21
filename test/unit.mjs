@@ -1,4 +1,5 @@
-import { parse, live, prompt, ideas } from "../server/ideas.js";
+import { parse, live, prompt, ideas, PROVIDERS } from "../server/ideas.js";
+import { rivals } from "../server/rivals.js";
 import { merge3, plan, build, choices } from "../public/engine/merge.js";
 import { blame } from "../public/engine/blame.js";
 import { mutants, suspects } from "../public/engine/mutate.js";
@@ -60,6 +61,59 @@ const calls = [],
 const a = await ideas({ GEMINI_API_KEY: "x", GROQ_API_KEY: "y" }, q, fake);
 assert.equal(a.provider, "groq");
 assert.equal(calls.length, 2);
+// fallback order; the paid one is skipped once the budget is spent and its cost is counted
+assert.deepEqual(
+  PROVIDERS.map((p) => p.id),
+  ["gemini", "cerebras", "openrouter", "nvidia", "groq"],
+);
+const keys = Object.fromEntries(PROVIDERS.map((p) => [p.key, "k"])),
+  hosts = [],
+  down = async (u, o) => {
+    hosts.push(new URL(u).hostname);
+    const b = JSON.parse(o.body);
+    if (u.includes("openrouter")) {
+      assert.deepEqual(b.usage, { include: true });
+      return Response.json({
+        choices: [{ message: { content: P([ed("x + 1", "x")]) } }],
+        usage: { total_tokens: 9, cost: 0.004 },
+      });
+    }
+    assert.equal(b.usage, undefined);
+    return new Response("", { status: 400 });
+  };
+let spent = 0;
+const viaOR = await ideas(keys, q, down, { left: () => true, add: (x) => (spent += x) });
+assert.equal(viaOR.provider, "openrouter");
+assert.equal(viaOR.usd, 0.004);
+assert.equal(spent, 0.004);
+assert.deepEqual(hosts, ["generativelanguage.googleapis.com", "api.cerebras.ai", "openrouter.ai"]);
+hosts.length = 0;
+await assert.rejects(
+  ideas(keys, q, down, { left: () => false, add: () => {} }),
+  (e) => e.status === 502 && e.message.includes("openrouter: daily budget reached"),
+);
+assert(!hosts.includes("openrouter.ai") && hosts.at(-1) === "api.groq.com");
+// rivals use the same chain; an answer without calls is not usable
+let tries = 0;
+const rv = await rivals(
+  { CEREBRAS_API_KEY: "k", GROQ_API_KEY: "k" },
+  { task: "add one to x", code: "def f(x):\n    return x + 1\n" },
+  async () => {
+    tries++;
+    const r = [{ approach: "a", code: "def f(x):\n    return x + 1\n" }];
+    return Response.json({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({ rivals: r, calls: tries < 3 ? [] : ["f(1)"] }),
+          },
+        },
+      ],
+    });
+  },
+);
+assert.equal(rv.provider, "groq");
+assert.equal(rv.calls[0], "f(1)");
 await assert.rejects(ideas({}, q), (e) => e.status === 503);
 assert(
   prompt({

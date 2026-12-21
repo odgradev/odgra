@@ -1,5 +1,5 @@
 // Writes rival versions from the task and the function signatures only. The code under test is not shown to the model.
-import { ask } from "./ideas.js";
+import { chain } from "./ideas.js";
 // Public top-level functions, up to the colon that ends the signature.
 export function signatures(code) {
   const out = [];
@@ -50,21 +50,25 @@ export const rivalPrompt = ({ task, code }) =>
   ]
     .filter(Boolean)
     .join("\n\n");
-export async function rivals(env, q, fetcher) {
-  return ask(
+export function readRivals(t) {
+  const o = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+  return {
+    rivals: o.rivals
+      .slice(0, 3)
+      .filter((r) => typeof r?.code === "string" && r.code.length < 30000),
+    calls: o.calls.slice(0, 30).filter((c) => typeof c === "string" && c.length < 1000),
+  };
+}
+export const rivals = (env, q, fetcher, budget) =>
+  chain(
     env,
     {
       system: SYSTEM,
       content: rivalPrompt(q),
       schema: SCHEMA,
-      read: (t) => {
-        const o = JSON.parse(t);
-        return {
-          rivals: o.rivals.slice(0, 3).filter((r) => r.code.length < 30000),
-          calls: o.calls.slice(0, 30).filter((c) => c.length < 1000),
-        };
-      },
+      read: readRivals,
+      usable: (o) => o.rivals?.length > 0 && o.calls?.length > 0,
     },
     fetcher,
+    budget,
   );
-}

@@ -112,17 +112,18 @@ export default {
           return oops(400, "describe the task and send one Python file");
         if (!signatures(b.code).length)
           return oops(400, "no public top-level function found in this file");
-        if (!env.ANTHROPIC_API_KEY) return oops(503, "no AI key configured");
+        if (!available(env).length) return oops(503, "no AI key configured");
         if (
           !(await hub.spend("ai:" + ip, +env.AI_PER_IP_DAY)) ||
           !(await hub.spend("ai", +env.AI_PER_DAY))
         )
           return oops(429, "daily AI limit reached");
-        if (!(await hub.budget(+env.CLAUDE_USD_PER_DAY)))
-          return oops(429, "daily AI budget reached");
-        const r = await rivals(env, b);
-        await hub.paid(r.usd || 0);
-        return r.error ? oops(502, "the model gave no usable answer") : json(r);
+        const budget = { left: () => hub.budget(+env.CLAUDE_USD_PER_DAY), add: (x) => hub.paid(x) };
+        try {
+          return json(await rivals(env, b, undefined, budget));
+        } catch (e) {
+          return oops(e.status || 502, "the model gave no usable answer");
+        }
       }
       if (p[1] !== "runs") return oops(404, "not found");
       if (p.length === 2) {
