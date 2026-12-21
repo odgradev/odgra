@@ -1,0 +1,37 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "odgra",
+  "main": "server/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"],
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUN", "class_name": "RunRoom" },
+      { "name": "HUB", "class_name": "Hub" },
+      { "name": "LINK", "class_name": "LinkRoom" },
+    ],
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["RunRoom", "Hub"] },
+    { "tag": "v2", "new_sqlite_classes": ["LinkRoom"] },
+  ],
+  "observability": { "enabled": true },
+  "vars": {
+    "CLAUDE_MODEL": "claude-opus-5-5",
+    "CLAUDE_EFFORT": "medium",
+    // Daily limits. 0 means no limit.
+    "RUNS_PER_IP_DAY": "0",
+    "LINKS_PER_IP_DAY": "0",
+    "AI_PER_IP_DAY": "0",
+    "AI_PER_DAY": "0",
+    "AI_PER_RUN": "0",
+    "CLAUDE_USD_PER_DAY": "0",
+    // Runs and links are deleted after this many days.
+    "KEEP_DAYS": "30",
+  },
+}

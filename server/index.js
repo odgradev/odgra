@@ -1,0 +1,477 @@
+import { DurableObject } from "cloudflare:workers";
+import { ideas, available } from "./ideas.js";
+import { rivals, signatures } from "./rivals.js";
+const json = (o, status = 200) =>
+  Response.json(o, {
+    status,
+    headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+  });
+const oops = (status, error) => json({ error }, status),
+  hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+const sha = async (s) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))),
+  rand = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const LINK_MAX = 24 << 20,
+  LIMIT = 256 * 1024,
+  ID = /^[0-9a-f]{20}$/,
+  day = () => new Date().toISOString().slice(0, 10);
+async function bytes(req, max) {
+  // enforce the limit on what arrives, not on what Content-Length claims
+  const c = [];
+  let n = 0;
+  if (!req.body) throw Object.assign(Error("empty body"), { status: 400 });
+  for await (const x of req.body) {
+    n += x.length;
+    if (n > max) throw Object.assign(Error("too large"), { status: 413 });
+    c.push(x);
+  }
+  return new Blob(c);
+}
+async function body(req, max = LIMIT) {
+  const b = await bytes(req, max);
+  try {
+    return JSON.parse(await b.text());
+  } catch {
+    throw Object.assign(Error("bad json"), { status: 400 });
+  }
+}
+export const okFiles = (o, max) =>
+  o &&
+  typeof o === "object" &&
+  !Array.isArray(o) &&
+  Object.keys(o).length > 0 &&
+  Object.keys(o).length <= max &&
+  Object.entries(o).every(
+    ([k, v]) =>
+      /^[A-Za-z0-9_][\w-]*(\/[A-Za-z0-9_][\w-]*)*\.(py|txt|json|csv|md)$/.test(k) &&
+      k.length < 100 &&
+      typeof v === "string" &&
+      v.length <= 60000,
+  ) &&
+  JSON.stringify(o).length <= 120000;
+const bearer = (r) => (r.headers.get("Authorization") || "").replace(/^Bearer /, "");
+
+export default {
+  async fetch(req, env) {
+    const u = new URL(req.url),
+      p = u.pathname.split("/").filter(Boolean);
+    if (p[0] !== "api") return env.ASSETS.fetch(req);
+    try {
+      const o = req.headers.get("Origin");
+      if (o && o !== u.origin) return oops(403, "cross-origin request");
+      const hub = env.HUB.get(env.HUB.idFromName("hub")),
+        ip = (
+          await sha(
+            day() + (env.IP_SALT || "odgra") + (req.headers.get("CF-Connecting-IP") || "local"),
+          )
+        ).slice(0, 16);
+      if (p[1] === "health") return json({ ok: true, ai: available(env) });
+      if (p[1] === "live" && req.method === "GET") return json(await hub.list());
+      if (p[1] === "links") {
+        // links are encrypted before upload; the server never has the key
+        if (p.length === 2) {
+          if (req.method !== "POST") return oops(405, "method not allowed");
+          const b = new Uint8Array(await (await bytes(req, LINK_MAX)).arrayBuffer());
+          if (b.length < 32) return oops(400, "empty link");
+          if (!(await hub.spend("link:" + ip, +env.LINKS_PER_IP_DAY)))
+            return oops(429, "daily link limit reached");
+          const id = rand(10),
+            token = rand(24),
+            until = await env.LINK.get(env.LINK.idFromName(id)).init(await sha(token), b);
+          return json({ id, token, until }, 201);
+        }
+        if (!ID.test(p[2]) || p.length > 3) return oops(404, "link not found");
+        const l = env.LINK.get(env.LINK.idFromName(p[2]));
+        if (req.method === "GET") {
+          const b = await l.read();
+          return b
+            ? new Response(b, {
+                headers: {
+                  "Content-Type": "application/octet-stream",
+                  "Cache-Control": "no-store",
+                  "X-Content-Type-Options": "nosniff",
+                },
+              })
+            : oops(404, "link not found");
+        }
+        if (req.method === "DELETE")
+          return (await l.wipe(await sha(bearer(req))))
+            ? json({ deleted: true })
+            : oops(403, "not your link");
+        return oops(405, "method not allowed");
+      }
+      if (p[1] === "rivals" && req.method === "POST") {
+        // rivals are written from the task alone; function bodies are never sent to the model
+        const b = await body(req);
+        if (
+          typeof b.task !== "string" ||
+          b.task.trim().length < 10 ||
+          b.task.length > 8000 ||
+          !okFiles({ [b.file]: b.code }, 1) ||
+          !b.file.endsWith(".py")
+        )
+          return oops(400, "describe the task and send one Python file");
+        if (!signatures(b.code).length)
+          return oops(400, "no public top-level function found in this file");
+        if (!env.ANTHROPIC_API_KEY) return oops(503, "no AI key configured");
+        if (
+          !(await hub.spend("ai:" + ip, +env.AI_PER_IP_DAY)) ||
+          !(await hub.spend("ai", +env.AI_PER_DAY))
+        )
+          return oops(429, "daily AI limit reached");
+        if (!(await hub.budget(+env.CLAUDE_USD_PER_DAY)))
+          return oops(429, "daily AI budget reached");
+        const r = await rivals(env, b);
+        await hub.paid(r.usd || 0);
+        return r.error ? oops(502, "the model gave no usable answer") : json(r);
+      }
+      if (p[1] !== "runs") return oops(404, "not found");
+      if (p.length === 2) {
+        if (req.method !== "POST") return oops(405, "method not allowed");
+        const b = await body(req);
+        const life = b.kind === "life";
+        if (life) {
+          if (
+            !okFiles(b.files, 12) ||
+            typeof b.main !== "string" ||
+            !b.main.endsWith(".py") ||
+            !Object.hasOwn(b.files, b.main)
+          )
+            return oops(400, "send 1 to 12 files and the name of the Python file to run");
+        } else if (
+          !okFiles(b.files, 12) ||
+          !okFiles(b.test, 1) ||
+          Object.keys(b.test)[0] in b.files ||
+          !Object.keys(b.test)[0].endsWith(".py")
+        )
+          return oops(400, "send 1 to 12 source files and one Python test file");
+        if (!(await hub.spend("run:" + ip, +env.RUNS_PER_IP_DAY)))
+          return oops(429, "daily run limit reached");
+        const id = rand(10),
+          token = rand(24),
+          title = String(b.title || Object.keys(b.files)[0]).slice(0, 80),
+          pub = b.public === true;
+        await env.RUN.get(env.RUN.idFromName(id)).init({
+          id,
+          title,
+          public: pub,
+          hash: await sha(token),
+          files: b.files,
+          test: life ? null : b.test,
+          ...(life ? { kind: "life", main: b.main } : {}),
+        });
+        if (pub) await hub.put({ id, title });
+        return json({ id, token }, 201);
+      }
+      if (!ID.test(p[2])) return oops(404, "run not found");
+      const room = env.RUN.get(env.RUN.idFromName(p[2]));
+      if (p[3] === "live")
+        return req.headers.get("Upgrade") === "websocket"
+          ? room.fetch(req)
+          : oops(426, "websocket required");
+      if (!p[3] && req.method === "GET") {
+        const r = await room.read(+u.searchParams.get("after") || 0);
+        return r ? json(r) : oops(404, "run not found");
+      }
+      const own = await room.owns(await sha(bearer(req)));
+      if (!own) return oops(403, "not your run");
+      if (!p[3] && req.method === "DELETE") {
+        await room.wipe();
+        await hub.drop(p[2]);
+        return json({ deleted: true });
+      }
+      if (p[3] === "ideas" && req.method === "POST") {
+        const b = await body(req),
+          n = Math.max(1, Math.min(8, b.n | 0 || 4));
+        const crash =
+          b.crash && typeof b.crash.err === "string"
+            ? {
+                ...b.crash,
+                samples: Array.isArray(b.crash.samples) ? b.crash.samples.slice(0, 5) : [],
+              }
+            : null;
+        if (!okFiles(b.files, 12) || (!crash && (!Array.isArray(b.tests) || b.tests.length > 200)))
+          return oops(400, "bad request");
+        if (!available(env).length) return oops(503, "no AI key configured");
+        if (!(await room.useAi(+env.AI_PER_RUN))) return oops(429, "AI limit for this run reached");
+        if (
+          !(await hub.spend("ai:" + ip, +env.AI_PER_IP_DAY)) ||
+          !(await hub.spend("ai", +env.AI_PER_DAY))
+        )
+          return oops(429, "daily AI limit reached");
+        return json(
+          await ideas(
+            env,
+            {
+              files: b.files,
+              test: okFiles(b.test, 1) ? b.test : await room.tests(),
+              tests: b.tests,
+              crash,
+              main: String(b.main || ""),
+              suspects: (Array.isArray(b.suspects) ? b.suspects : [])
+                .slice(0, 12)
+                .filter((s) => typeof s?.score === "number"),
+              tried: Array.isArray(b.tried) ? b.tried.slice(0, 16) : [],
+              instruction: typeof b.instruction === "string" ? b.instruction : "",
+              n,
+            },
+            undefined,
+            { left: () => hub.budget(+env.CLAUDE_USD_PER_DAY), add: (x) => hub.paid(x) },
+          ),
+        );
+      }
+      return oops(404, "not found");
+    } catch (e) {
+      if (!e.status) console.error(e.stack || e.message);
+      return oops(e.status || 500, e.status ? e.message : "server error");
+    }
+  },
+};
+
+// One room per run: stores events for replay and broadcasts them to viewers.
+export class RunRoom extends DurableObject {
+  constructor(c, e) {
+    super(c, e);
+    this.sql = c.storage.sql;
+  }
+  // Tables are created with the run, so guessing ids leaves no storage behind.
+  schema() {
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS ev(seq INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT, size INTEGER); CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)",
+    );
+  }
+  get(k) {
+    if (!this.sql.exec("SELECT 1 FROM sqlite_master WHERE name='kv'").toArray().length) return null;
+    const r = this.sql.exec("SELECT v FROM kv WHERE k=?", k).toArray()[0];
+    return r ? JSON.parse(r.v) : null;
+  }
+  set(k, v) {
+    this.sql.exec("INSERT OR REPLACE INTO kv VALUES(?,?)", k, JSON.stringify(v));
+  }
+  async init({ hash, files, test, ...m }) {
+    this.schema();
+    if (this.get("meta")) throw Error("exists");
+    this.set("meta", { ...m, at: Date.now(), state: "running" });
+    this.set("hash", hash);
+    this.set("files", files);
+    this.set("test", test);
+    await this.ctx.storage.setAlarm(Date.now() + this.env.KEEP_DAYS * 864e5);
+  }
+  owns(h) {
+    return !!this.get("meta") && this.get("hash") === h;
+  }
+  tests() {
+    return this.get("test");
+  }
+  useAi(max) {
+    const n = this.get("ai") || 0;
+    if (max && n >= max) return false;
+    this.set("ai", n + 1);
+    return true;
+  }
+  read(after) {
+    const meta = this.get("meta");
+    if (!meta) return null;
+    const rows = this.sql
+      .exec("SELECT seq, body FROM ev WHERE seq>? ORDER BY seq LIMIT 1000", after)
+      .toArray();
+    return {
+      ...meta,
+      ...(after ? {} : { files: this.get("files"), test: this.get("test") }),
+      watching: this.watchers(),
+      events: rows.map((r) => ({ seq: r.seq, ...JSON.parse(r.body) })),
+    };
+  }
+  watchers() {
+    return this.ctx.getWebSockets("watch").length;
+  }
+  async wipe() {
+    for (const w of this.ctx.getWebSockets()) w.close(1000, "deleted");
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+  async alarm() {
+    const m = this.get("meta");
+    if (m?.public) await this.env.HUB.get(this.env.HUB.idFromName("hub")).drop(m.id);
+    await this.wipe();
+  }
+  cast(s, but) {
+    for (const w of this.ctx.getWebSockets("watch"))
+      if (w !== but)
+        try {
+          w.send(s);
+        } catch {}
+  }
+  fetch() {
+    if (!this.get("meta")) return oops(404, "run not found");
+    if (this.ctx.getWebSockets().length >= 500) return oops(503, "room is full");
+    const [a, b] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(b, ["watch"]);
+    b.serializeAttachment({ host: false });
+    b.send(JSON.stringify({ type: "hello", watching: this.watchers() }));
+    return new Response(null, { status: 101, webSocket: a });
+  }
+  async webSocketMessage(ws, m) {
+    if (typeof m !== "string" || m.length > 96 * 1024) return ws.close(1009, "too large");
+    let d;
+    try {
+      d = JSON.parse(m);
+    } catch {
+      return ws.close(1007, "bad json");
+    }
+    if (d.type === "ping") return ws.send('{"type":"pong"}');
+    if (d.type === "auth") {
+      const ok = typeof d.token === "string" && this.owns(await sha(d.token));
+      if (!ok) return ws.close(1008, "not your run");
+      ws.serializeAttachment({ host: true });
+      return ws.send(JSON.stringify({ type: "ready", last: this.get("last") ?? -1 }));
+    }
+    if (!ws.deserializeAttachment()?.host) return ws.close(1008, "viewers cannot send");
+    if (d.type !== "event" || !Number.isInteger(d.n) || typeof d.event?.type !== "string") return;
+    const last = this.get("last") ?? -1;
+    // sent again after a reconnect
+    if (d.n <= last) return ws.send(JSON.stringify({ type: "ack", n: last }));
+    const s = JSON.stringify(d.event),
+      used = this.get("bytes") || 0;
+    if (used + s.length > 4 << 20) return ws.send('{"type":"full"}');
+    const seq = this.sql
+      .exec("INSERT INTO ev(body,size) VALUES(?,?) RETURNING seq", s, s.length)
+      .one().seq;
+    this.set("bytes", used + s.length);
+    this.set("last", d.n);
+    if (d.event.type === "end") {
+      const meta = {
+        ...this.get("meta"),
+        state:
+          d.event.heals !== undefined
+            ? d.event.code === 0
+              ? "won"
+              : "lost"
+            : d.event.winner === null || d.event.winner === undefined
+              ? "lost"
+              : d.event.contested
+                ? "contested"
+                : "won",
+      };
+      this.set("meta", meta);
+      if (meta.public)
+        await this.env.HUB.get(this.env.HUB.idFromName("hub")).put({
+          id: meta.id,
+          title: meta.title,
+          state: meta.state,
+        });
+    }
+    this.cast(JSON.stringify({ type: "event", seq, event: d.event }), ws);
+    ws.send(JSON.stringify({ type: "ack", n: d.n }));
+  }
+  webSocketClose(ws, code) {
+    try {
+      ws.close(code === 1005 || code === 1006 ? 1000 : code);
+    } catch {}
+  }
+}
+
+// One room per shared computer: encrypted chunks, deleted by the owner or when they expire.
+export class LinkRoom extends DurableObject {
+  constructor(c, e) {
+    super(c, e);
+    this.sql = c.storage.sql;
+  }
+  has() {
+    return this.sql.exec("SELECT 1 FROM sqlite_master WHERE name='part'").toArray().length > 0;
+  }
+  async init(hash, b) {
+    if (this.has()) throw Error("exists");
+    const until = Date.now() + this.env.KEEP_DAYS * 864e5;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(
+        "CREATE TABLE part(i INTEGER PRIMARY KEY, b BLOB); CREATE TABLE own(hash TEXT)",
+      );
+      this.sql.exec("INSERT INTO own VALUES(?)", hash);
+      for (let o = 0, i = 0; o < b.length; o += 1 << 20)
+        this.sql.exec("INSERT INTO part VALUES(?,?)", i++, b.slice(o, o + (1 << 20)));
+    });
+    await this.ctx.storage.setAlarm(until);
+    return until;
+  }
+  read() {
+    if (!this.has()) return null;
+    const c = this.sql
+        .exec("SELECT b FROM part ORDER BY i")
+        .toArray()
+        .map((r) => new Uint8Array(r.b)),
+      o = new Uint8Array(c.reduce((n, x) => n + x.length, 0));
+    let n = 0;
+    for (const x of c) {
+      o.set(x, n);
+      n += x.length;
+    }
+    return o;
+  }
+  async wipe(hash) {
+    if (!this.has() || this.sql.exec("SELECT hash FROM own").one().hash !== hash) return false;
+    await this.alarm();
+    return true;
+  }
+  async alarm() {
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+}
+
+// The list of public runs and the daily counters.
+export class Hub extends DurableObject {
+  constructor(c, e) {
+    super(c, e);
+    this.sql = c.storage.sql;
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, title TEXT, state TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS used(d TEXT, k TEXT, n INTEGER, PRIMARY KEY(d,k))",
+    );
+  }
+  spend(k, max) {
+    if (!max) return true;
+    const d = day();
+    this.sql.exec("DELETE FROM used WHERE d<>?", d);
+    const n = this.sql.exec("SELECT n FROM used WHERE d=? AND k=?", d, k).toArray()[0]?.n || 0;
+    if (n >= max) return false;
+    this.sql.exec("INSERT OR REPLACE INTO used VALUES(?,?,?)", d, k, n + 1);
+    return true;
+  }
+  // model spend today, in millionths of a dollar
+  budget(usd) {
+    return (
+      !usd ||
+      (this.sql.exec("SELECT n FROM used WHERE d=? AND k='usd'", day()).toArray()[0]?.n || 0) <
+        usd * 1e6
+    );
+  }
+  paid(usd) {
+    this.sql.exec(
+      "INSERT INTO used VALUES(?,'usd',?) ON CONFLICT(d,k) DO UPDATE SET n=n+excluded.n",
+      day(),
+      Math.ceil(usd * 1e6),
+    );
+  }
+  put({ id, title, state = "running" }) {
+    this.sql.exec(
+      "INSERT INTO runs VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state",
+      id,
+      title,
+      state,
+      Date.now(),
+    );
+  }
+  drop(id) {
+    this.sql.exec("DELETE FROM runs WHERE id=?", id);
+  }
+  list() {
+    return {
+      runs: this.sql.exec("SELECT * FROM runs ORDER BY at DESC LIMIT 50").toArray(),
+      totals: Object.fromEntries(
+        this.sql
+          .exec("SELECT state, COUNT(*) n FROM runs GROUP BY state")
+          .toArray()
+          .map((r) => [r.state, r.n]),
+      ),
+    };
+  }
+}

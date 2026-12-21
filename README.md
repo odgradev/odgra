@@ -1,0 +1,120 @@
+<p align="center"><img src="public/icon.svg" width="88" alt=""></p>
+<h1 align="center">Odgra</h1>
+<p align="center"><b>Computers that fork.</b><br>A Linux machine in a browser tab, or inside Node, that can be split, rewound and shared as a link.</p>
+
+```python
+from odgra import pick, check
+
+read = pick([as_us, as_int, as_eu])   # the whole computer splits here
+if read is as_us:
+    os.remove("users.csv")            # breaks only this copy
+
+total = sum(read(p) for p in paid)
+check(abs(total - 3300.25) < 0.001, f"total is {total}")
+```
+
+`pick()` gives every option its own copy of the running machine: files, processes and memory. A world whose `check()` fails is thrown away together with everything it damaged. The program goes on in the first world that survives, and never learns that the others existed.
+
+## What you can do with it
+
+| Page        | What happens                                                                                                                                                          |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/computer` | A terminal where every command is a step. Going back restores files, running programs and memory, so a live Python session gets its old variables back.               |
+| `/alive`    | A Python program crashes. The machine freezes at the error, repairs compete in copies of that moment, and the program continues without starting over.                |
+| `/check`    | Python code races three versions written from the task alone. You get the exact input on which they disagree.                                                         |
+| `/fix`      | Many repairs for a failing test run at once, each in its own machine. If two pass every test but behave differently, Odgra finds an input that shows it and asks you. |
+
+Any computer, or any crash, can be shared as a link that opens it still running.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Host["Browser tab or Node"]
+    E["engine<br>tree of worlds"] -->|fork, save, kill| W1["worker<br>x86 emulator"]
+    E --> W2["worker<br>x86 emulator"]
+    E --> W3["..."]
+    B[("base snapshot<br>shared memory")] --- W1
+    B --- W2
+  end
+  W1 -->|serial line| G["Linux + Python<br>runner.py, life.py"]
+  E <-->|runs, ideas, encrypted links| S["Cloudflare Worker<br>Durable Objects"]
+```
+
+**Forking a machine.** Every world is a complete x86 computer in its own worker thread, emulated by [v86](https://github.com/copy/v86). Linux is booted once, at build time, and saved with Python already warm. A checkpoint hashes each 4 KB page of the machine and stores only the pages that are not in that base snapshot. A 91 MB machine becomes a few megabytes, and restoring one is a memory copy. See [`snapshot.js`](public/engine/snapshot.js) and [`world.js`](public/engine/world.js).
+
+**Continuing after a crash.** [`life.py`](guest/life.py) rewrites the program's syntax tree so that every function call and loop iteration is a numbered unit. When one raises, the program is held there with its whole stack alive. For each proposed repair Odgra works out the smallest unit it touches. If only local variables can have changed since that unit began, the new code is swapped into the live program and the unit is retried in place. Otherwise the machine rewinds to an earlier checkpoint and replays to just before the failure, so that no row is counted twice. Repairs that change answers the program already gave rank below those that don't, and a repair that weakens a `check()` is refused.
+
+**Checking code without tests.** The rivals see the task and the function signatures, never the code. [`runner.py`](guest/runner.py) learns the shape of the example inputs, derives a few hundred more, and runs every version on all of them. It reports wrong answers, crashes, hangs, modified arguments, answers that depend on earlier calls, and code that is far slower than its rivals. Where the rivals disagree with each other, the task itself is unclear, and it says so instead of guessing.
+
+**Sharing.** A computer is compressed and encrypted with AES-GCM before upload. The key is the part of the link after `#`, which browsers do not send to servers. Before that, the full memory is scanned for common key formats, and you are warned if something is found.
+
+## Measured
+
+One Windows 11 laptop, with headless Chrome and Node 22 or newer. Your numbers will differ.
+
+|                                           |                                                 |
+| ----------------------------------------- | ----------------------------------------------- |
+| Going back one step                       | about 0.2 s                                     |
+| Checkpoint                                | 2 to 6 MB for a 91 MB machine                   |
+| First visit                               | 33 MB download                                  |
+| Five queens with nested `pick()`          | 85 worlds, 5.1 s                                |
+| Code checker, 18 tasks with a planted bug | 18 bugs found, 0 of 18 correct solutions blamed |
+
+The checker result comes from the small tasks in [`test/cases/check.mjs`](test/cases/check.mjs), written for this project. It is not a public benchmark.
+
+## Run it
+
+Node 22 or newer. Building the VM also needs Chrome; set `CHROME` to its path if it is not in the default Windows location.
+
+```sh
+npm install
+npm run setup   # downloads Alpine packages, boots Linux once, saves the snapshot, builds the plugin
+npm run dev     # http://localhost:8787
+```
+
+The computer and undo work without any key. Repairs and rival versions come from a model: copy `.dev.vars.example` to `.dev.vars` and add a key.
+
+## Use it from a coding agent
+
+`npm run setup` also builds a plugin for Claude Code and Codex. It runs the same engine inside Node, on your machine, with no Docker.
+
+```sh
+claude plugin marketplace add ./build/plugin
+claude plugin install odgra@odgra
+
+codex plugin marketplace add ./build/plugin
+codex plugin add odgra@odgra
+```
+
+The agent gets `put`, `run`, `fork`, `rewind`, `compare`, `keep`, `check`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` uploads to the server in `ODGRA_URL`, `http://localhost:8787` by default.
+
+## Tests
+
+```sh
+npm test              # engine, fork, crash recovery, typing, code checker
+npm run test:server   # starts its own server
+npm run test:live     # links and plugin, needs `npm run dev` in another terminal
+```
+
+They run the real thing: a real Linux in a real browser, and the packaged plugin over MCP. Rival versions are stored in `test/fixtures`, so no key is needed. `node test/pages.mjs` clicks through the pages and calls the model.
+
+## Limits
+
+- Inside there is Python 3.14 and busybox. No internet, git, Node or pip packages.
+- It is an emulator, so scripts and small projects suit it and heavy builds do not. Each live world needs a few hundred megabytes of memory.
+- Crash recovery covers ordinary Python code. Generators and async functions are not resumed in place.
+- "Nothing found" is evidence, not proof.
+
+## Layout
+
+```
+guest/     Python that runs inside the machine: test runner, crash recovery, pick and check
+public/    the site; public/engine is the engine, shared by browser and Node
+server/    Cloudflare Worker: runs, live viewing, encrypted links, model calls
+plugin/    MCP server and skill for coding agents
+scripts/   builds the Linux image, the base snapshot, the plugin and the pages
+test/      end-to-end tests
+```
+
+Third-party parts and their licenses are listed in [NOTICE.md](NOTICE.md).

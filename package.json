@@ -1,0 +1,32 @@
+{
+  "name": "odgra",
+  "version": "0.1.0",
+  "description": "Computers that fork: a Linux machine in a browser tab or in Node that can be split, rewound and shared as a link.",
+  "homepage": "https://odgra.dev",
+  "repository": "github:odgradev/odgra",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "image": "node scripts/build-image.mjs",
+    "vm": "node scripts/build-vm.mjs",
+    "plugin": "node scripts/build-plugin.mjs",
+    "pages": "node scripts/pages.mjs && prettier --write public/*.html",
+    "setup": "npm run image && npm run vm && npm run plugin",
+    "dev": "wrangler dev --port 8787",
+    "format": "prettier --write .",
+    "test": "node test/unit.mjs && node test/engine.mjs && node test/fork.mjs && node test/life.mjs && node test/typing.mjs && node test/check.mjs && node test/check.mjs --second",
+    "test:server": "node test/server.mjs",
+    "test:live": "node test/link.mjs && node test/plugin.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3",
+    "puppeteer-core": "^26.3.0",
+    "wrangler": "^4.176.0"
+  }
+}

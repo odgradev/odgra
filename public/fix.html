@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fix a bug | Odgra</title>
+    <meta
+      name="description"
+      content="Try many repairs for a failing Python test at once, each in its own computer."
+    />
+    <meta name="theme-color" content="#e4e6e0" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="/fonts/schibsted-grotesk.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="top">
+      <a class="brand" href="/"
+        ><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+          <mask id="cut">
+            <circle cx="32" cy="32" r="31" fill="#fff" />
+            <path
+              d="M33 1Q15 16 11 44Q32 53 59 41.500Q53 13 33 1ZM11 44Q12 55 18 62M11 44Q4 41 0 35M59 41.500Q58 50 53 57M59 41.500Q63 38 64 35"
+              fill="#000"
+              stroke="#000"
+              stroke-width="4"
+              stroke-linejoin="round"
+            />
+          </mask>
+          <circle cx="32" cy="32" r="31" fill="#17191a" mask="url(#cut)" />
+          <path
+            d="M33 2.500Q16 17 12.500 43Q32 51 57.500 40.500Q51.500 14 33 2.500Z"
+            fill="#a9dd2f"
+          /></svg
+        >Odgra</a
+      >
+      <nav aria-label="Tools">
+        <a href="/computer">Computer</a>
+        <a href="/alive">Keep it running</a>
+        <a href="/check">Check code</a>
+        <a href="/fix" aria-current="page">Fix a bug</a>
+      </nav>
+    </div>
+    <main class="tool">
+      <header>
+        <h1>Try every fix at once</h1>
+        <p>
+          Each idea gets its own copy of the computer and runs your tests there. If two fixes pass
+          but disagree, you decide.
+        </p>
+      </header>
+      <div class="bar">
+        <select id="ex" aria-label="Example"></select
+        ><select id="mode" aria-label="Where ideas come from">
+          <option value="ai" selected>Ideas from Claude</option>
+          <option value="mutation">Small edits, no AI</option></select
+        ><button class="go" id="run">Split the world</button><button id="stop" disabled>Stop</button
+        ><span id="st" role="status">Loading</span>
+      </div>
+      <div class="work">
+        <section>
+          <label for="src" id="sn"></label
+          ><textarea id="src" class="tall" spellcheck="false"></textarea>
+          <label for="tst" id="tn"></label><textarea id="tst" spellcheck="false"></textarea>
+        </section>
+        <section>
+          <h2>Worlds</h2>
+          <div id="tree">
+            <p class="empty">Every fix that is tried appears here with its test result.</p>
+          </div>
+          <div id="ask"></div>
+          <div id="info"></div>
+          <div id="tty"></div>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/fix.js"></script>
+  </body>
+</html>

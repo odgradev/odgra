@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.bin binary
+*.wasm binary
+*.woff2 binary
+public/vm/** linguist-vendored
+test/fixtures/** linguist-generated

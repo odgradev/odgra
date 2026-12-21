@@ -1,0 +1,34 @@
+---
+name: odgra
+description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, keep, check, share). Use when two or more fixes are plausible, before a destructive or uncertain command, or after writing Python functions whose correctness matters.
+---
+
+# Odgra: a computer that forks
+
+Odgra is a small private Linux computer (Python 3.14 and busybox, no internet, no pip packages, no git or node). Every command is a numbered world. Nothing reaches the real project until `keep` is called with `save`.
+
+If the work needs packages, network or another language, do not use Odgra. Say so and use the normal tools.
+
+## Unsure between approaches
+
+1. `put` the files that matter, not the whole repository. In Codex, pass `project` with the absolute project path the first time.
+2. `fork` with one entry per approach and one shared `check` command that exits with 0 only when the result is right.
+3. `compare` two passing worlds if it is not obvious which is better. Prefer the smaller change.
+4. `keep` the winner and list the changed files in `save`.
+
+## Risky command
+
+`run` it in Odgra first. If it breaks something, `rewind` brings back files, processes and memory.
+
+## Checking finished code
+
+Use this after writing Python functions with plain inputs (numbers, text, lists, dicts), especially before saying the work is done.
+
+1. Write down the task in words, the function names and parameters, and any constants. Do not include the code.
+2. Get three versions that were written without seeing the code. If you can start subagents, give each only that description and ask for a different method. Otherwise write them yourself from the description, each with a different algorithm, and tell the user that they are less independent.
+3. Call `check` with the file, the versions as `rivals`, and 10 to 20 valid example calls that include boundaries, ties and repeats.
+4. PROBLEMS: read each input, decide who is right from the task, and fix the code. Never change the code only to match the rivals. UNCLEAR: show the user the input and the possible answers and ask. "nothing found" is evidence, not proof, so do not call the code proven correct.
+
+## Sharing
+
+`share` publishes the whole computer, including its memory. Call it only when the user asks for a link. If it reports secrets, stop and ask.

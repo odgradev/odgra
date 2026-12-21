@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <mask id="cut">
+    <circle cx="32" cy="32" r="31" fill="#fff" />
+    <path d="M33 1Q15 16 11 44Q32 53 59 41.500Q53 13 33 1ZM11 44Q12 55 18 62M11 44Q4 41 0 35M59 41.500Q58 50 53 57M59 41.500Q63 38 64 35" fill="#000" stroke="#000" stroke-width="4" stroke-linejoin="round" />
+  </mask>
+  <circle cx="32" cy="32" r="31" fill="#17191a" mask="url(#cut)" />
+  <path d="M33 2.500Q16 17 12.500 43Q32 51 57.500 40.500Q51.500 14 33 2.500Z" fill="#a9dd2f" />
+</svg>

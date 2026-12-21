@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Odgra: computers that fork</title>
+    <meta
+      name="description"
+      content="A Linux computer in a browser tab that you can split into copies, rewind, and share as a link."
+    />
+    <meta name="theme-color" content="#e4e6e0" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="/fonts/schibsted-grotesk.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/home.css" />
+  </head>
+  <body>
+    <div class="top">
+      <a class="brand" href="/"
+        ><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+          <mask id="cut">
+            <circle cx="32" cy="32" r="31" fill="#fff" />
+            <path
+              d="M33 1Q15 16 11 44Q32 53 59 41.500Q53 13 33 1ZM11 44Q12 55 18 62M11 44Q4 41 0 35M59 41.500Q58 50 53 57M59 41.500Q63 38 64 35"
+              fill="#000"
+              stroke="#000"
+              stroke-width="4"
+              stroke-linejoin="round"
+            />
+          </mask>
+          <circle cx="32" cy="32" r="31" fill="#17191a" mask="url(#cut)" />
+          <path
+            d="M33 2.500Q16 17 12.500 43Q32 51 57.500 40.500Q51.500 14 33 2.500Z"
+            fill="#a9dd2f"
+          /></svg
+        >Odgra</a
+      >
+      <nav aria-label="Tools">
+        <a href="/computer">Computer</a>
+        <a href="/alive">Keep it running</a>
+        <a href="/check">Check code</a>
+        <a href="/fix">Fix a bug</a>
+      </nav>
+    </div>
+    <main>
+      <section class="hero">
+        <div class="say">
+          <h1>Computers that fork.</h1>
+          <p>
+            A real Linux machine in your browser tab. Split it into copies while it runs, try
+            something different in each, and keep the one that works.
+          </p>
+          <div class="actions">
+            <a class="button go" href="/computer">Open a computer</a>
+            <a class="button" href="#agents">Use it with your agent</a>
+          </div>
+          <p class="fine">
+            No account. The first visit downloads 33 MB, then it runs on your device.
+          </p>
+        </div>
+        <div class="globe">
+          <canvas
+            id="globe"
+            role="img"
+            aria-label="A dark globe cut into eight worlds, one of them lime green"
+          ></canvas>
+          <button id="split" aria-pressed="false">Split it</button>
+        </div>
+      </section>
+
+      <section class="story">
+        <div class="lead">
+          <h2>One wrong guess can’t hurt you</h2>
+          <p>
+            This migration does not know how the amounts are written. At <code>pick()</code> the
+            computer splits, and each option runs in a machine of its own. A failed
+            <code>check()</code> ends that machine and everything it broke.
+          </p>
+        </div>
+        <pre class="code" tabindex="0"><code>from odgra import pick, check
+
+read = pick([as_us, as_int, as_eu])
+if read is as_us:
+    os.remove("users.csv")   # oops
+
+total = sum(read(p) for p in paid)
+check(abs(total - 3300.25) &lt; 0.001,
+      f"total is {total}")</code></pre>
+        <ol class="fates">
+          <li><b>as_us</b><span>Deleted users.csv, total is 8003.22</span><i>gone</i></li>
+          <li><b>as_int</b><span>Total is 83.22</span><i>gone</i></li>
+          <li class="lives">
+            <b>as_eu</b><span>Total is 3300.25, users.csv still there</span><i>kept</i>
+          </li>
+        </ol>
+        <a class="more" href="/alive">Run this example</a>
+      </section>
+
+      <section class="uses">
+        <article>
+          <h2>Undo a command</h2>
+          <pre class="shell"><code>/work # rm a.txt
+/work # ls
+<em>undo</em>
+/work # ls
+a.txt</code></pre>
+          <p>
+            Going back restores files, running programs and memory. A Python session gets its
+            variables back too.
+          </p>
+          <a class="more" href="/computer">Open a computer</a>
+        </article>
+        <article>
+          <h2>Continue after a crash</h2>
+          <pre class="shell"><code>ValueError: could not convert
+string to float: '1,250.75'
+<em>repaired at row 991</em>
+rows 1000 unique 1000</code></pre>
+          <p>
+            The machine freezes at the error. Repairs compete in copies of that moment, and the
+            program carries on from there.
+          </p>
+          <a class="more" href="/alive">Crash a program</a>
+        </article>
+        <article>
+          <h2>Check finished code</h2>
+          <pre class="shell"><code>days_in_month(1900, 2)
+your code   29
+all rivals  28
+<em>1900 was not a leap year</em></code></pre>
+          <p>
+            Your code races versions written without seeing it. You get the exact input where they
+            disagree.
+          </p>
+          <a class="more" href="/check">Check some code</a>
+        </article>
+      </section>
+
+      <section class="agents" id="agents">
+        <div class="lead">
+          <h2>Give your coding agent a spare computer</h2>
+          <p>
+            The plugin runs the same machine inside Node on your own laptop. Your agent can fork it,
+            rewind it, and check its own code. Your project is only written to when it calls
+            <code>keep</code>.
+          </p>
+          <p>Works with Claude Code and Codex. Needs Node 22.</p>
+        </div>
+        <pre class="shell" tabindex="0"><code>git clone https://github.com/odgradev/odgra
+cd odgra
+npm install
+npm run setup
+
+claude plugin marketplace add ./build/plugin
+claude plugin install odgra@odgra</code></pre>
+      </section>
+
+      <section class="facts">
+        <h2>What it is, and what it isn’t</h2>
+        <dl>
+          <div>
+            <dt>Inside</dt>
+            <dd>
+              Alpine Linux with kernel 7.3, Python 3.14 and busybox, on an x86 emulator compiled to
+              WebAssembly.
+            </dd>
+          </div>
+          <div>
+            <dt>A fork</dt>
+            <dd>
+              About 0.2 seconds on the laptop it was built on. Most checkpoints take 2 to 6 MB,
+              because only changed memory pages are stored.
+            </dd>
+          </div>
+          <div>
+            <dt>A link</dt>
+            <dd>
+              Encrypted before upload. The key stays behind the # and never reaches the server.
+            </dd>
+          </div>
+          <div>
+            <dt>Not inside</dt>
+            <dd>
+              No internet, git, Node or pip packages. It is an emulator, so heavy builds are slow.
+            </dd>
+          </div>
+          <div>
+            <dt>A clean check</dt>
+            <dd>Evidence, not proof.</dd>
+          </div>
+        </dl>
+      </section>
+    </main>
+    <footer>
+      <span>Odgra</span>
+      <a href="https://github.com/odgradev/odgra">Source on GitHub</a>
+    </footer>
+
+    <script type="module" src="/home.js"></script>
+  </body>
+</html>

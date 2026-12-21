@@ -1,0 +1,11 @@
+node_modules/
+.wrangler/
+build/
+results/
+
+# secrets
+.env*
+.dev.vars
+
+# built by `npm run vm`
+public/vm/base*

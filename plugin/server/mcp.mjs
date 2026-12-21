@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+// Dependency-free MCP server over stdio. stdout belongs to the protocol.
+import { createInterface } from "node:readline";
+console.log = console.info = console.debug = (...a) => console.error(...a);
+const str = (description) => ({ type: "string", description }),
+  num = (description) => ({ type: "integer", description }),
+  yes = (description) => ({ type: "boolean", description });
+const arr = (items, description, x) => ({ type: "array", items, description, ...x }),
+  obj = (properties, required = []) => ({
+    type: "object",
+    properties,
+    required,
+    additionalProperties: false,
+  });
+const project = str("Absolute path of the project folder. Codex must pass it the first time.");
+const safe = { destructiveHint: false, openWorldHint: false };
+const T = {
+  put: [
+    "Copy project files or folders into /work of the Odgra computer, a small private Linux machine with Python 3.14 and busybox. It has no internet, git, node or pip packages. Secret files such as .env are never copied.",
+    obj(
+      {
+        files: arr(str("Path relative to the project"), "Files or folders", { minItems: 1 }),
+        project,
+      },
+      ["files"],
+    ),
+    { readOnlyHint: true },
+  ],
+  run: [
+    "Run a shell command in the Odgra computer. It cannot touch the real machine. Every command becomes a numbered world you can rewind to. Working folder and exported variables carry over.",
+    obj({ command: str("Shell command"), seconds: num("Time limit, default 60, at most 240") }, [
+      "command",
+    ]),
+    safe,
+  ],
+  fork: [
+    "Split the computer into up to 8 copies and try a different approach in each at the same time, then run the same check in all. Use it when several fixes, algorithms or settings are plausible, or before a destructive command.",
+    obj(
+      {
+        tries: arr(
+          obj(
+            {
+              name: str("Short name"),
+              command: str("Shell command for this copy"),
+              files: {
+                type: "object",
+                additionalProperties: { type: "string" },
+                description: "Files to write in this copy: path under /work to full content",
+              },
+            },
+            ["name"],
+          ),
+          "One entry per copy",
+          { minItems: 1, maxItems: 8 },
+        ),
+        check: str("Shell command run in every copy afterwards. Exit code 0 means it passed."),
+        seconds: num("Time limit per command, default 60"),
+      },
+      ["tries"],
+    ),
+    safe,
+  ],
+  rewind: [
+    "Go back to an earlier world: files, processes and memory return to that moment. Without a number it undoes the last step. Also shows the tree of worlds.",
+    obj({ world: num("World number") }),
+    safe,
+  ],
+  compare: [
+    "Show how the files and output of two worlds differ.",
+    obj({ a: num("World number"), b: num("World number") }, ["a", "b"]),
+    { readOnlyHint: true },
+  ],
+  keep: [
+    "Continue in the chosen world. With `save`, also write those files from /work back into the real project. It refuses if a project file changed since it was copied in.",
+    obj(
+      {
+        world: num("World number"),
+        save: arr(str("Path relative to /work and the project"), "Files to write into the project"),
+        overwrite: yes("Only when the user agreed to overwrite newer changes"),
+        project,
+      },
+      ["world"],
+    ),
+    { destructiveHint: true, openWorldHint: false },
+  ],
+  check: [
+    "Check finished Python code by racing it against independent versions of the same functions on hundreds of generated inputs. Finds wrong answers, crashes, hangs, changed arguments, answers that depend on earlier calls, and slowness. The independent versions must be written from the task description alone, without seeing the code. No tests needed.",
+    obj(
+      {
+        file: str("Python file to check, relative to the project"),
+        calls: arr(
+          str('Call with literal arguments, for example total([1, 2], "eur")'),
+          "10 to 20 valid example calls of public top-level functions, without expected results",
+          { minItems: 1, maxItems: 40 },
+        ),
+        rivals: arr(
+          obj({ name: str("Short name"), code: str("Complete replacement for the file") }, [
+            "code",
+          ]),
+          "2 to 5 complete versions you or subagents wrote from the task alone, each with a different method. Required: without them wrong answers cannot be found.",
+          { minItems: 2, maxItems: 5 },
+        ),
+        support: arr(str("Path"), "Other project files it imports"),
+        project,
+      },
+      ["file", "calls", "rivals"],
+    ),
+    { readOnlyHint: true },
+  ],
+  share: [
+    "Upload the current computer as an encrypted link that opens it in a browser, still running. This publishes it: call it only when the user asked for a link. It stops if it finds secrets.",
+    obj({
+      title: str("Title"),
+      allow_secrets: yes(
+        "Only when the user explicitly agreed to share the secrets that were found",
+      ),
+    }),
+    { destructiveHint: false, openWorldHint: true },
+  ],
+  unshare: [
+    "Delete a link created with share.",
+    obj({ id: str("Link id") }, ["id"]),
+    { destructiveHint: true, openWorldHint: true },
+  ],
+};
+function valid(s, v, p = "input") {
+  if (s.type === "object") {
+    if (!v || typeof v !== "object" || Array.isArray(v)) throw Error(`${p} must be an object`);
+    for (const k of s.required || []) if (v[k] === undefined) throw Error(`${p}.${k} is required`);
+    for (const k in v) {
+      const q = Object.hasOwn(s.properties || {}, k) ? s.properties[k] : s.additionalProperties;
+      if (!q) throw Error(`${p}.${k} is not known`);
+      valid(q, v[k], `${p}.${k}`);
+    }
+  } else if (s.type === "array") {
+    const a = s.minItems || 0,
+      b = s.maxItems || 200;
+    if (!Array.isArray(v) || v.length < a || v.length > b)
+      throw Error(`${p} must be a list of ${a} to ${b} items`);
+    v.forEach((x, i) => valid(s.items, x, `${p}[${i}]`));
+  } else if (s.type === "integer" ? !Number.isInteger(v) || v < 0 : typeof v !== s.type)
+    throw Error(`${p} must be ${s.type}`);
+}
+const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...o }) + "\n"),
+  VERS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+let session,
+  chain = Promise.resolve();
+async function call({ name, arguments: a = {} }) {
+  try {
+    if (!Object.hasOwn(T, name)) throw Error(`unknown tool ${name}`);
+    valid(T[name][1], a);
+    session ??= new (await import("./session.mjs")).Session();
+    return { content: [{ type: "text", text: await session[name](a) }] };
+  } catch (e) {
+    return { isError: true, content: [{ type: "text", text: "Error: " + e.message }] };
+  }
+}
+createInterface({ input: process.stdin })
+  .on("line", (l) => {
+    let m;
+    try {
+      m = JSON.parse(l);
+    } catch {
+      return send({ id: null, error: { code: -32700, message: "parse error" } });
+    }
+    if (m?.id === undefined || !m.method) return;
+    const ok = (result) => send({ id: m.id, result });
+    if (m.method === "initialize")
+      ok({
+        protocolVersion: VERS.includes(m.params?.protocolVersion)
+          ? m.params.protocolVersion
+          : VERS[0],
+        capabilities: { tools: {} },
+        serverInfo: { name: "odgra", version: "0.1.0" },
+        instructions:
+          "Odgra is a private Linux computer that can be split, rewound and compared. Nothing in it touches the real project until keep is called with save.",
+      });
+    else if (m.method === "ping") ok({});
+    else if (m.method === "tools/list")
+      ok({
+        tools: Object.entries(T).map(([name, [description, inputSchema, annotations]]) => ({
+          name,
+          description,
+          inputSchema,
+          annotations,
+        })),
+      });
+    else if (m.method === "tools/call")
+      // one at a time: there is a single current computer
+      chain = chain.then(() => call(m.params || {})).then(ok);
+    else send({ id: m.id, error: { code: -32601, message: "method not found" } });
+  })
+  .on("close", () => chain.finally(() => process.exit(0)));
