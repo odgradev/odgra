@@ -1370,4 +1370,31 @@ for (let n = 2; n < 20; n++)
     /opened \(could not be watched here\)/,
   );
 }
+{
+  // The GitHub Action: which revision holds the old packages, and the summary it writes.
+  const { before, summary } = await import("../ci/action.mjs");
+  const { spawnSync } = await import("node:child_process"),
+    os = await import("node:os"),
+    path = await import("node:path"),
+    fs = await import("node:fs");
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "og-ci-")),
+    g = (...a) =>
+      spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", ...a], {
+        encoding: "utf8",
+      });
+  g("init", "-q");
+  fs.writeFileSync(path.join(repo, "a"), "1");
+  g("add", ".");
+  g("commit", "-q", "-m", "one");
+  const first = g("rev-parse", "HEAD").stdout.trim();
+  fs.writeFileSync(path.join(repo, "a"), "2");
+  g("commit", "-q", "-am", "two");
+  assert.equal(before(repo, "", null), "HEAD~1");
+  assert.equal(before(repo, "main~3", null), "main~3");
+  assert.equal(before(repo, "", { pull_request: { base: { sha: first } } }), first);
+  fs.rmSync(repo, { recursive: true, force: true });
+  const s = summary("flaky", "FLAKY t: failed in 2 of 12 runs\n```x```");
+  assert.ok(s.startsWith("## Odgra: Flaky tests\n\n````text\nFLAKY t"));
+  assert.ok(s.endsWith("\n````\n"));
+}
 console.log("unit: all passed");

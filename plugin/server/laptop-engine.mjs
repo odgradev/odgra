@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)),
   dir = [path.join(here, "../laptop"), path.join(here, "../../laptop")].find((d) =>
     fs.existsSync(path.join(d, "keeper.py")),
   );
-const { NAME, installed, supported } = await import(
+const { NAME, HOST, installed, supported } = await import(
   "file://" + path.join(dir, "machine.mjs").replace(/\\/g, "/")
 );
 export { supported };
@@ -19,11 +19,14 @@ const reach = (port) =>
     const c = net.connect(port, "127.0.0.1", () => (c.destroy(), r(true)));
     c.on("error", () => r(false));
   });
+// A root shell in the machine: its WSL system on Windows, or this Linux computer through sudo.
 const wsl = (cmd, ...args) =>
-  spawn("wsl.exe", ["-d", NAME, "-u", "root", "--exec", "sh", "-c", cmd, "sh", ...args], {
-    windowsHide: true,
-    env: { ...process.env, WSL_UTF8: "1" },
-  });
+  HOST
+    ? spawn("sudo", ["-n", "sh", "-c", cmd, "sh", ...args])
+    : spawn("wsl.exe", ["-d", NAME, "-u", "root", "--exec", "sh", "-c", cmd, "sh", ...args], {
+        windowsHide: true,
+        env: { ...process.env, WSL_UTF8: "1" },
+      });
 
 export class LaptopOdgra {
   constructor() {
@@ -100,7 +103,7 @@ export class LaptopOdgra {
           if (op === "net") return this.ask("net", { w, clear: !!a.clear });
           if (op === "expose") {
             const { port } = await this.ask("expose", { w, port: a.port });
-            // Windows forwards a new port of the Linux machine after a moment.
+            // Windows forwards a new port of the Linux machine after a moment; Linux has it at once.
             for (let i = 0; i < 40 && !(await reach(port)); i++)
               await new Promise((r) => setTimeout(r, 250));
             return { url: `http://127.0.0.1:${port}`, local: true };

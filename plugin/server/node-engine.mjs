@@ -4,11 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+// The engine code is always there; the VM image is built by `npm run vm` and needed only by the small
+// computer, so a checkout without it still runs the laptop machine.
 const here = path.dirname(fileURLToPath(import.meta.url)),
-  root = [path.join(here, "../engine-root"), path.join(here, "../../public")].find((d) =>
-    fs.existsSync(path.join(d, "vm/base.json")),
-  );
-if (!root) throw Error("Odgra VM files are missing");
+  places = [path.join(here, "../engine-root"), path.join(here, "../../public")],
+  root =
+    places.find((d) => fs.existsSync(path.join(d, "vm/base.json"))) ||
+    places.find((d) => fs.existsSync(path.join(d, "engine/odgra.js")));
+if (!root) throw Error("Odgra engine files are missing");
 const vm = path.join(root, "vm") + path.sep,
   url = (f) => pathToFileURL(path.join(root, "engine", f)).href;
 globalThis.Worker = class {
@@ -43,6 +46,13 @@ export class NodeOdgra extends Odgra {
         ),
       ),
     });
+  }
+  load(...a) {
+    if (!fs.existsSync(path.join(vm, "base.json")))
+      return Promise.reject(
+        Error("the small computer's VM image is missing. Build it with: npm run vm"),
+      );
+    return super.load(...a);
   }
   async get(f) {
     if (!/^[\w.-]+$/.test(f)) throw Error("bad file");

@@ -1,0 +1,66 @@
+name: Odgra
+description: Fork the CI runner into many Linux worlds to find flaky tests, the dependency update that broke the build, or what installing packages does.
+author: odgradev
+branding:
+  icon: git-branch
+  color: green
+
+inputs:
+  task:
+    description: "flaky, culprit or audit"
+    required: true
+  command:
+    description: "The test command, for flaky and culprit, e.g. npm test or python -m pytest -q"
+    required: false
+  runs:
+    description: "flaky: how many times to run the tests, 4 to 40"
+    required: false
+    default: "12"
+  before:
+    description: "culprit: the git revision with the old packages. Default: the base of the pull request, or the previous commit"
+    required: false
+  packages:
+    description: "audit: packages to try instead of the project's own, separated by spaces, e.g. left-pad@1.3.0"
+    required: false
+  kind:
+    description: "npm or pip, when the folder has both"
+    required: false
+  folder:
+    description: "Folder of package.json or requirements.txt, if not the top of the repository"
+    required: false
+  seconds:
+    description: "Time limit for one run of the command or one install"
+    required: false
+  fail:
+    description: "Fail the job when Odgra finds flaky tests, a culprit or DANGER"
+    required: false
+    default: "true"
+
+outputs:
+  report:
+    description: "What Odgra found, as text"
+    value: ${{ steps.odgra.outputs.report }}
+  found:
+    description: "true when Odgra found flaky tests, a culprit or DANGER"
+    value: ${{ steps.odgra.outputs.found }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - id: odgra
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/ci/action.mjs"
+      env:
+        ODGRA_HOST_ROOT: "1"
+        ODGRA_TASK: ${{ inputs.task }}
+        ODGRA_COMMAND: ${{ inputs.command }}
+        ODGRA_RUNS: ${{ inputs.runs }}
+        ODGRA_BEFORE: ${{ inputs.before }}
+        ODGRA_PACKAGES: ${{ inputs.packages }}
+        ODGRA_KIND: ${{ inputs.kind }}
+        ODGRA_FOLDER: ${{ inputs.folder }}
+        ODGRA_SECONDS: ${{ inputs.seconds }}
+        ODGRA_FAIL: ${{ inputs.fail }}

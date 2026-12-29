@@ -1,5 +1,8 @@
 // Installs or removes the laptop machine: a small Linux system of Odgra's own, next to nothing else you have.
 //   node machine.mjs install | remove | status
+// On Windows it is a WSL 2 system of its own. On a Linux computer that may be changed freely, such as a CI
+// runner, ODGRA_HOST_ROOT=1 sets it up on the computer itself through sudo: a btrfs file under /var/lib, a
+// network bridge and the keeper as root.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -20,13 +23,52 @@ const wsl = (args, o = {}) =>
     windowsHide: true,
     ...o,
   });
+export const HOST = process.platform === "linux" && process.env.ODGRA_HOST_ROOT === "1";
+const sudo = (cmd, o = {}) =>
+  spawnSync("sudo", ["-n", "sh", "-c", cmd], { encoding: "utf8", maxBuffer: 1 << 26, ...o });
 export const supported = () =>
-  process.platform === "win32" && process.arch === "x64" && wsl(["--status"]).status === 0;
+  HOST
+    ? process.arch === "x64" && sudo("true").status === 0
+    : process.platform === "win32" && process.arch === "x64" && wsl(["--status"]).status === 0;
 export const installed = () =>
-  wsl(["-l", "-q"]).stdout?.split(/\r?\n/).includes(NAME) &&
-  wsl(["-d", NAME, "-u", "root", "--exec", "test", "-f", "/opt/odgra/ready"]).status === 0;
+  HOST
+    ? sudo("test -f /opt/odgra/ready").status === 0
+    : wsl(["-l", "-q"]).stdout?.split(/\r?\n/).includes(NAME) &&
+      wsl(["-d", NAME, "-u", "root", "--exec", "test", "-f", "/opt/odgra/ready"]).status === 0;
 
+async function base() {
+  console.log("Downloading Ubuntu 26.04 base (30 MB)");
+  const r = await fetch(URL_);
+  if (!r.ok) throw Error("download failed: " + r.status);
+  const b = Buffer.from(await r.arrayBuffer());
+  if (createHash("sha256").update(b).digest("hex") !== SHA)
+    throw Error("the download does not match its checksum");
+  return b;
+}
+const must = (what, x) => {
+  if (x.status) throw Error(`${what}: ${(x.stderr || x.stdout || "").slice(-600)}`);
+  return x.stdout;
+};
+// On this Linux computer itself, as root.
+async function installHere() {
+  if (!supported()) throw Error("ODGRA_HOST_ROOT=1 needs 64-bit Linux and sudo without a password");
+  if (installed()) return console.log("Already installed.");
+  const b = await base();
+  must("copying", sudo("mkdir -p /opt/odgra && cat > /opt/odgra/base.tar.gz", { input: b }));
+  console.log("Installing git, Node, Python and a compiler inside it (a few minutes)");
+  console.log(
+    must(
+      "setup",
+      sudo("cat > /opt/odgra/setup.sh && sh /opt/odgra/setup.sh /opt/odgra/base.tar.gz", {
+        input: fs.readFileSync(path.join(here, "setup.sh")),
+      }),
+    ).trim(),
+  );
+  must("finishing", sudo("touch /opt/odgra/ready"));
+  console.log("Ready.");
+}
 async function install() {
+  if (HOST) return installHere();
   if (!supported())
     throw Error(
       "The laptop machine needs 64-bit Windows with WSL 2 for now. Install it with: wsl --install --no-distribution",
@@ -35,19 +77,10 @@ async function install() {
     if (installed()) return console.log("Already installed.");
     throw Error("An unfinished installation exists. Run remove first.");
   }
-  console.log("Downloading Ubuntu 26.04 base (30 MB)");
-  const r = await fetch(URL_);
-  if (!r.ok) throw Error("download failed: " + r.status);
-  const b = Buffer.from(await r.arrayBuffer());
-  if (createHash("sha256").update(b).digest("hex") !== SHA)
-    throw Error("the download does not match its checksum");
+  const b = await base();
   fs.mkdirSync(home, { recursive: true });
   const tar = path.join(home, "base.tar.gz");
   fs.writeFileSync(tar, b);
-  const must = (what, x) => {
-    if (x.status) throw Error(`${what}: ${(x.stderr || x.stdout || "").slice(-600)}`);
-    return x.stdout;
-  };
   const root = (cmd, input) =>
     wsl(["-d", NAME, "-u", "root", "--exec", "sh", "-c", cmd], { input, maxBuffer: 1 << 26 });
   try {
@@ -88,7 +121,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const what = process.argv[2];
     if (what === "install") await install();
-    else if (what === "remove") {
+    else if (what === "remove" && HOST) {
+      must(
+        "removing",
+        sudo(
+          "if mountpoint -q /w; then umount -l /w; fi; rm -f /var/lib/odgra.btrfs; rm -rf /opt/odgra; rmdir /w 2>/dev/null; ip link del ogbr0 2>/dev/null; true",
+        ),
+      );
+      console.log("Removed.");
+    } else if (what === "remove") {
       if (wsl(["--unregister", NAME]).status) throw Error("it is not installed");
       fs.rmSync(home, { recursive: true, force: true });
       console.log("Removed.");

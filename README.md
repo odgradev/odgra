@@ -104,7 +104,7 @@ codex plugin marketplace add ./build/plugin
 codex plugin add odgra@odgra
 ```
 
-For whole projects, add the laptop machine (Windows with WSL 2, about 6 GB of disk): `npm run machine`. Remove it with `node laptop/machine.mjs remove`.
+For whole projects, add the laptop machine (Windows with WSL 2, about 6 GB of disk): `npm run machine`. On a Linux computer that may be changed as root, such as a CI runner, `ODGRA_HOST_ROOT=1 npm run machine` sets it up on the computer itself. Remove it with `node laptop/machine.mjs remove`.
 
 The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `flaky`, `culprit`, `audit`, `upgrade`, `runtime`, `pr`, `preview`, `incident`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` uploads to the server in `ODGRA_URL`, `http://localhost:8787` by default.
 
@@ -119,6 +119,21 @@ The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `k
 `audit` installs packages in a throwaway copy and watches what the install does. Fake secrets are planted first, fresh for each run: SSH, AWS, gcloud, Docker and Kubernetes keys, git and PyPI tokens, wallets, a browser's saved logins and a `.env`. A watcher inside the copy uses inotify to see which of them are opened and samples `/proc` for the programs that run; afterwards the disk is searched for files written outside the project, and the keeper's connection table gives the hosts, which are checked against threat feeds. Opening a planted secret, writing a shell startup file, cron entry or PATH folder, or running a downloader or a shell from an install script is reported as DANGER.
 
 `incident` turns a Sentry crash into a test. It reads the latest event of the issue, finds the innermost function of the project in its stack by reading the Python files without importing them, and writes `test_sentry_<id>.py`, which calls that function with the values Sentry recorded for its parameters. When the test fails with the same exception in a world, the fix is done once it passes. Python only for now.
+
+## In GitHub Actions
+
+The same tasks run in CI. The runner becomes the laptop machine itself: with `ODGRA_HOST_ROOT=1`, [`machine.mjs`](laptop/machine.mjs) sets up the btrfs file, the network bridge and the keeper as root through `sudo`, which takes about five minutes on the first job.
+
+```yaml
+- uses: actions/checkout@v4
+- uses: odgradev/odgra@main
+  with:
+    task: flaky              # or culprit, or audit
+    command: npm test
+    runs: 16
+```
+
+`flaky` fails the job when a test passes only sometimes. `culprit` compares the packages of the pull request with its base (or the previous commit) and names the update that breaks `command`. `audit` installs the project's packages, or `packages: left-pad@1.3.0`, with fake secrets planted, and fails on DANGER. The report goes to the job summary and to the outputs `report` and `found`; `fail: false` keeps the job green. Use it on runners that are thrown away after the job, since it changes the computer as root.
 
 ## Tests
 
@@ -155,6 +170,7 @@ public/    the site; public/engine is the engine, shared by browser and Node
 server/    Cloudflare Worker: runs, live viewing, encrypted links, model calls, security intel
 plugin/    MCP server and skill for coding agents
 laptop/    the full-speed Linux machine for agents: installer and world keeper
+ci/        the GitHub Action: runs flaky, culprit or audit on a CI runner
 scripts/   builds the Linux image, the base snapshot, the plugin and the pages
 test/      end-to-end tests
 ```

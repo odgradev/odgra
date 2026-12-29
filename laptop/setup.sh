@@ -14,6 +14,11 @@ rm -f "$BASE"
 mkdir -p /w/base/work /w/base/odgra
 rm -f /w/base/etc/resolv.conf
 cp -L /etc/resolv.conf /w/base/etc/resolv.conf
+# A resolver on loopback (systemd-resolved on CI runners) cannot be reached from a world's own network;
+# the keeper sends every lookup of a world through its relay anyway.
+if grep -qE '^nameserver[[:space:]]+(127\.|::1)' /w/base/etc/resolv.conf; then
+  echo 'nameserver 1.1.1.1' > /w/base/etc/resolv.conf
+fi
 mount -t proc proc /w/base/proc
 mount --bind /dev /w/base/dev
 chroot /w/base sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get -qq update && apt-get -qq install -y --no-install-recommends git curl ca-certificates python3 python3-venv python3-pip nodejs npm make gcc g++ pkg-config unzip xz-utils procps >/dev/null'
