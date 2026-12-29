@@ -189,6 +189,14 @@ const T = {
     ),
     { destructiveHint: false, openWorldHint: true },
   ],
+  incident: [
+    "Turn a crash reported to Sentry into a test that fails the same way: reads the latest event of the issue, finds the function of the project that raised, and writes test_sentry_<issue>.py calling it with the arguments Sentry recorded, then runs it in a new world. Python only. Put the project in first. Reads from Sentry with SENTRY_AUTH_TOKEN; without an issue, takes the latest unresolved one of SENTRY_ORG and SENTRY_PROJECT.",
+    obj({
+      issue: str("Link to the Sentry issue, or its number"),
+      seconds: num("Time limit for the test, default 60"),
+    }),
+    { destructiveHint: false, openWorldHint: true },
+  ],
   preview: [
     "Start a web server in a copy of a world and give an address to open it in the browser, so the user can look at a version before keeping it. Several worlds can be shown at once and compared. On the laptop machine the address works on this computer only, unless share is set and NGROK_AUTHTOKEN is set, which makes it public through ngrok. On the cloud machine the address is always public but hard to guess.",
     obj(

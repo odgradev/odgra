@@ -1,6 +1,6 @@
 ---
 name: odgra
-description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, upgrade, runtime, pr, preview, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version.
+description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, upgrade, runtime, pr, preview, incident, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version, or to turn a Sentry crash into a failing test.
 ---
 
 # Odgra: a computer that forks
@@ -47,6 +47,8 @@ To let the user see a change, call `preview` with the world, the command that st
 If the laptop machine is not installed or this computer is slow, `machine` with `cloud` works the same way on Modal, if the user has an account.
 
 ## Pull requests
+
+When the user points at a Sentry issue or a crash in production, `put` the project and call `incident` with the link or id (or nothing for the latest one). If it says the crash was reproduced, fix the code in that world until the test it names passes, run the other tests too, and offer to keep the fix together with the test. If no frame matched, use the stack it shows to write the test by hand.
 
 Only when the user asks for one: call `pr` with the world, the files and a short title and body. If it refuses because of a key, remove the key in a new world and use that one. Give the user the link.
 

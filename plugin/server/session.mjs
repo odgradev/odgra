@@ -10,6 +10,7 @@ import { runtime } from "./runtime.mjs";
 import { GitHub, shapes, repoOf, token } from "./github.mjs";
 import { Lookout } from "./lookout.mjs";
 import { Router } from "./preview.mjs";
+import { Sentry, issueOf, PICK, testFile, stack } from "./incident.mjs";
 const { diffFiles } = await load("diff.js"),
   S = await load("share.js"),
   arena = await load("arena.js"),
@@ -668,6 +669,55 @@ export class Session {
     if (r.same)
       return `Nothing to propose: the files of world ${world} are the same as on ${r.base}.`;
     return `Opened pull request #${r.number} on ${repo}: ${r.url}\nBranch ${r.branch} into ${r.base}, ${list.length} file${list.length > 1 ? "s" : ""}: ${list.join(", ")}. The project on this computer was not changed.`;
+  }
+
+  // ---- a crash from Sentry, replayed ----
+  async incident({ issue, seconds }) {
+    const token = process.env.SENTRY_AUTH_TOKEN;
+    if (!token)
+      throw Error(
+        "no Sentry token. Ask the user to set SENTRY_AUTH_TOKEN, a token with read access to issues and events",
+      );
+    const S = new Sentry(token, process.env.SENTRY_URL || undefined);
+    let ref = issue === undefined ? null : issueOf(issue, process.env.SENTRY_ORG);
+    if (issue !== undefined && !ref)
+      throw Error("issue must be a link to a Sentry issue or its number");
+    if (!ref) {
+      const org = process.env.SENTRY_ORG,
+        project = process.env.SENTRY_PROJECT;
+      if (!org || !project)
+        throw Error("give the issue, or set SENTRY_ORG and SENTRY_PROJECT to take the latest one");
+      ref = { org, id: await S.latestIssue(org, project) };
+    }
+    if (!ref.org) throw Error("give a link to the issue, or set SENTRY_ORG");
+    const c = await S.crash(ref.org, ref.id),
+      head = `Sentry issue ${c.id}: ${c.type}: ${c.value}\nSeen ${c.count} time${c.count > 1 ? "s" : ""}${c.users ? ` by ${c.users} user${c.users > 1 ? "s" : ""}` : ""}, last ${(c.last || "").slice(0, 16).replace("T", " ")}${c.runtime ? `, on ${c.runtime}` : ""}. ${c.link || ""}\n\n${stack(c)}`;
+    if (c.platform !== "python")
+      return `${head}\n\nOnly Python crashes can be replayed so far. Nothing was changed.`;
+    await this.live();
+    const pick = await this.visit(this.at, async (w) => {
+      await w.call("put", { path: "/odgra/pick.py", body: PICK });
+      await w.call("put", { path: "/odgra/frames.json", body: JSON.stringify(c.frames) });
+      const r = await w.call("sh", {
+        cmd: "python3 /odgra/pick.py < /odgra/frames.json",
+        ms: 60000,
+      });
+      return JSON.parse(r.out.trim().split("\n").at(-1));
+    });
+    if (!pick.file)
+      return `${head}\n\nNo test was written: ${pick.why.join("; ")}. Put the project in first, or reproduce it by hand with the values above.`;
+    const t = testFile(c, pick),
+      { n, r } = await this.step(`reproduce Sentry issue ${c.id}`, async (w) => {
+        await this.write(w, { [t.path]: t.body });
+        return this.exec(w, `python3 ${t.path}`, seconds || 60);
+      });
+    const same = r.code !== 0 && r.out.includes(c.type),
+      cut = pick.cut.length
+        ? ` Sentry cut the recorded value of ${pick.cut.join(", ")}, so the call may differ from production.`
+        : "";
+    if (same)
+      return `${head}\n\nReproduced in world ${n.id}: ${t.path} calls ${pick.fn} with the recorded arguments and raises ${c.type} again.${cut}\n\nNext: fix the code (fork to try several fixes), with check \`python3 ${t.path}\`. It passes when the bug is gone. Then keep the fix together with ${t.path}, so the crash cannot come back unnoticed.\n\n${t.body}`;
+    return `${head}\n\nNot reproduced: in world ${n.id}, ${pick.fn} with the recorded arguments ${r.code === 0 ? "runs without error" : "fails differently"}. The crash depends on something else, such as other state, data or the environment.${cut}\n\n${r.out.slice(-1500)}`;
   }
 
   // ---- a web server of a world, shown in the browser ----

@@ -958,4 +958,97 @@ for (let n = 2; n < 20; n++)
   assert.deepEqual(q("/b"), { id: 7 });
   assert.deepEqual(choose({ url: "/", headers: {} }, new Map()), { id: undefined });
 }
+{
+  // Sentry crashes: links to issues, the latest event read through a fake API, the test written from it.
+  const { issueOf, Sentry, testFile, stack } = await import("../plugin/server/incident.mjs");
+  assert.deepEqual(issueOf(" 42 ", "acme"), { id: "42", org: "acme" });
+  assert.deepEqual(issueOf("https://shop.sentry.io/issues/7/?project=1", "acme"), {
+    id: "7",
+    org: "shop",
+  });
+  assert.deepEqual(issueOf("https://sentry.example.com/organizations/team-a/issues/9/", "x"), {
+    id: "9",
+    org: "team-a",
+  });
+  assert.equal(issueOf("https://shop.sentry.io/projects/", "acme"), null);
+  assert.equal(issueOf("not an issue", "acme"), null);
+  const asked = [],
+    api = {
+      "/organizations/acme/issues/7/": {
+        title: "ZeroDivisionError",
+        permalink: "L",
+        count: "3",
+        userCount: 2,
+      },
+      "/organizations/acme/issues/7/events/latest/": {
+        platform: "python",
+        contexts: { runtime: { name: "CPython", version: "3.12.3" } },
+        entries: [
+          {
+            type: "exception",
+            data: {
+              values: [
+                {
+                  type: "ZeroDivisionError",
+                  value: "division by zero",
+                  stacktrace: {
+                    frames: [
+                      { filename: "app.py", function: "<module>", lineNo: 3 },
+                      { filename: "lib/x.py", function: "f", inApp: false, lineNo: 1 },
+                      {
+                        filename: "shop/prices.py",
+                        function: "average",
+                        lineNo: 3,
+                        context: [
+                          [2, "    t = sum(p)"],
+                          [3, "    return t / len(p)"],
+                        ],
+                        vars: { p: "[]" },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
+    fake = async (url, o) => {
+      asked.push([url, o.headers.Authorization]);
+      const p = url.slice("https://s.io/api/0".length).split("?")[0],
+        b = p.includes("/projects/") ? [{ id: "7" }] : api[p];
+      return { ok: !!b, status: b ? 200 : 404, json: async () => b || { detail: "Not found" } };
+    },
+    s = new Sentry("T", "https://s.io/", fake);
+  assert.equal(await s.latestIssue("acme", "web"), "7");
+  assert.match(asked[0][0], /\/projects\/acme\/web\/issues\/\?query=is%3Aunresolved&sort=date/);
+  assert.equal(asked[0][1], "Bearer T");
+  const c = await s.crash("acme", "7");
+  assert.equal(c.count, 3);
+  assert.equal(c.runtime, "CPython 3.12.3");
+  assert.equal(c.type, "ZeroDivisionError");
+  assert.deepEqual(
+    c.frames.map((f) => f.app),
+    [true, false, true],
+  );
+  assert.equal(c.frames[2].code, "    return t / len(p)");
+  assert.equal(
+    stack(c),
+    "  app.py:3 in <module>\n  shop/prices.py:3 in average\n      return t / len(p)",
+  );
+  await assert.rejects(
+    s.crash("acme", "8"),
+    /Sentry said 404 to \/organizations\/acme\/issues\/8\/: Not found\. The token/,
+  );
+  const t = testFile(c, { file: "shop/prices.py", fn: "average", args: [["p", "[]"]] });
+  assert.equal(t.path, "test_sentry_7.py");
+  assert.match(t.body, /os\.path\.abspath\(__file__\)\), "shop"\)\)\nfrom prices import average\n/);
+  assert.match(t.body, /def test_sentry_7\(\):\n    average\(p=\[\]\)\n/);
+  const a = testFile(c, { file: "jobs.py", fn: "run", args: [], async: true });
+  assert.match(
+    a.body,
+    /"" *\)\)\nimport asyncio\nfrom jobs import run\n[\s\S]*asyncio\.run\(run\(\)\)/,
+  );
+}
 console.log("unit: all passed");

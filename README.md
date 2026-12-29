@@ -106,11 +106,13 @@ codex plugin add odgra@odgra
 
 For whole projects, add the laptop machine (Windows with WSL 2, about 6 GB of disk): `npm run machine`. Remove it with `node laptop/machine.mjs remove`.
 
-The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `upgrade`, `runtime`, `pr`, `preview`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` uploads to the server in `ODGRA_URL`, `http://localhost:8787` by default.
+The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `upgrade`, `runtime`, `pr`, `preview`, `incident`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` uploads to the server in `ODGRA_URL`, `http://localhost:8787` by default.
 
 **Worlds in the cloud.** [`cloud-engine.mjs`](plugin/server/cloud-engine.mjs) gives the same interface as the laptop machine on [Modal](https://modal.com): a world is a sandbox, saving is a snapshot of its disk, and a fork is a new sandbox from that snapshot, in about 0.3 s. `preview` shows the web server of a world: on the laptop machine through a relay of the keeper that connects from inside the world's network, behind one local address that picks the world with `?odgra_world=N`, optionally public through ngrok; on Modal through its own tunnels. Modal and ngrok are optional packages, installed once into `~/.odgra/extras`.
 
 `pr` turns a world into a pull request through the GitHub API: one commit on a new branch, with the steps that led to the world as its description, after the files are checked for keys.
+
+`incident` turns a Sentry crash into a test. It reads the latest event of the issue, finds the innermost function of the project in its stack by reading the Python files without importing them, and writes `test_sentry_<id>.py`, which calls that function with the values Sentry recorded for its parameters. When the test fails with the same exception in a world, the fix is done once it passes. Python only for now.
 
 ## Tests
 
@@ -122,6 +124,7 @@ npm run test:live     # links and plugin, needs `npm run dev` in another termina
 node test/pr.mjs      # a real pull request on a sandbox repository, needs GITHUB_TOKEN
 node test/preview.mjs # previews on the laptop machine, public through ngrok with NGROK_AUTHTOKEN
 node test/cloud.mjs   # the cloud machine on Modal, needs MODAL_TOKEN_ID and MODAL_TOKEN_SECRET
+node test/incident.mjs # a crash sent to a Sentry sandbox project and replayed, needs SENTRY_DSN and SENTRY_AUTH_TOKEN
 ```
 
 They run the real thing: a real Linux in a real browser, and the packaged plugin over MCP. Rival versions are stored in `test/fixtures`, so no key is needed. `node test/pages.mjs` clicks through the pages and calls the model.
