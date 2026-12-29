@@ -20,11 +20,15 @@ export const conditions = (n) =>
     tz: ZONES[i % ZONES.length][1],
   }));
 
+// Go keeps the results of passing tests and would only repeat them, so each run really runs. Minitest takes
+// its order from SEED, which makes a failing run repeatable.
 export const env = (c) =>
-  `export PYTHONHASHSEED=${c.seed} TZ='${c.tz}' PYTEST_ADDOPTS="$PYTEST_ADDOPTS -rA -p no:cacheprovider"\n`;
+  `export PYTHONHASHSEED=${c.seed} SEED=${c.seed % 65536} TZ='${c.tz}' PYTEST_ADDOPTS="$PYTEST_ADDOPTS -rA -p no:cacheprovider" GOFLAGS="$GOFLAGS -count=1"\n`;
 
 // Outcome of every test a runner printed: pytest with -rA, unittest with -v, node:test (TAP and spec),
-// jest and vitest. Failing wins when one name is printed with both outcomes.
+// jest, vitest, go test -v, cargo test, RSpec, Minitest and PHPUnit. Failing wins when one name is printed
+// with both outcomes. RSpec, Minitest and PHPUnit name only the failures, so their result is marked
+// failuresOnly: a test they do not name in a finished run passed.
 export function results(out) {
   const t = new Map(),
     put = (name, ok, why) => {
@@ -45,6 +49,18 @@ export function results(out) {
       if (!m[3]) put(m[2], m[1] === "ok");
     } else if ((m = /^ *([✓✔√]|[✕✖×]) (.+?)(?: \(\d+(?:\.\d+)? ?m?s\))?$/.exec(l)))
       put(m[2], /[✓✔√]/.test(m[1]));
+    else if ((m = /^\s*--- (PASS|FAIL): (\S+) \(/.exec(l))) put(m[2], m[1] === "PASS");
+    else if ((m = /^test (\S+) \.\.\. (ok|FAILED)$/.exec(l))) put(m[1], m[2] === "ok");
+    else if ((m = /^rspec \.\/\S+:\d+ # (.+)$/.exec(l))) put(m[1], false);
+    else if ((m = /^(\S+#\S+) = [\d.]+ s = ([.FE])$/.exec(l))) put(m[1], m[2] === ".");
+    else if ((m = /^([A-Z][\w:]*#\w+) \[[^\]]*\]:$/.exec(l))) put(m[1], false);
+    else if ((m = /^\d+\) ([A-Za-z_\\][\w\\]*::\w+)/.exec(l))) put(m[1], false);
+    else if (
+      /^\d+ examples?, \d+ failures?/.test(l) ||
+      /^\d+ runs, \d+ assertions, \d+ failures, \d+ errors/.test(l) ||
+      /^(OK \(\d+ tests?, |Tests: \d+, Assertions: )/.test(l)
+    )
+      t.failuresOnly = true;
   }
   return t;
 }
@@ -58,11 +74,12 @@ export function verdict(runs) {
     flaky = [],
     broken = [];
   for (const name of [...names].sort()) {
-    const seen = ran.filter((r) => r.tests.has(name)),
-      bad = seen.filter((r) => !r.tests.get(name).ok);
+    const seen = ran.filter((r) => r.tests.has(name) || r.tests.failuresOnly),
+      at = (r) => r.tests.get(name) || { ok: true },
+      bad = seen.filter((r) => !at(r).ok);
     if (!bad.length) continue;
     const zones = [...new Set(bad.map((r) => r.zone))],
-      clean = zones.filter((z) => seen.every((r) => r.zone !== z || !r.tests.get(name).ok)),
+      clean = zones.filter((z) => seen.every((r) => r.zone !== z || !at(r).ok)),
       x = {
         name,
         failed: bad.length,
@@ -74,8 +91,7 @@ export function verdict(runs) {
     if (bad.length === seen.length) broken.push(x);
     else {
       // Every run in these zones failed and every other run passed: the clock, not chance.
-      x.zones =
-        clean.length === zones.length && seen.some((r) => r.tests.get(name).ok) ? zones : null;
+      x.zones = clean.length === zones.length && seen.some((r) => at(r).ok) ? zones : null;
       flaky.push(x);
     }
   }
@@ -94,7 +110,7 @@ export function report(command, runs, v, alone = new Map()) {
   if (!v.ran.length) return o.concat("No run finished, so nothing can be said.").join("\n");
   if (v.whole)
     o.push(
-      `\nThe command itself is flaky: it failed in ${pct(v.ran.filter((r) => r.code).length, v.ran.length)} runs, but its output names no tests Odgra can read (pytest, unittest -v, node --test, jest, vitest).\nOne failing run (run ${v.ran.find((r) => r.code).run}):\n${v.ran.find((r) => r.code).out.slice(-1500)}`,
+      `\nThe command itself is flaky: it failed in ${pct(v.ran.filter((r) => r.code).length, v.ran.length)} runs, but its output names no tests Odgra can read (pytest, unittest -v, node --test, jest, vitest, go test -v, cargo test, RSpec, Minitest, PHPUnit).\nOne failing run (run ${v.ran.find((r) => r.code).run}):\n${v.ran.find((r) => r.code).out.slice(-1500)}`,
     );
   else if (!v.names)
     o.push(

@@ -5,6 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { Advisories } from "./advisories.mjs";
 import { readLock, REQ, plain, tail, bench, judge, malware } from "./packages.mjs";
+import * as locks from "./locks.mjs";
 
 const NPM_FILES = ["package.json", "package-lock.json"],
   GROUPS = ["dependencies", "devDependencies", "optionalDependencies"],
@@ -177,10 +178,32 @@ function fromGit(root, ref, folder, files) {
   return o;
 }
 
-const page = (kind, name, v) =>
-  kind === "npm"
-    ? `https://www.npmjs.com/package/${name}/v/${v}`
-    : `https://pypi.org/project/${name}/${v}/`;
+// Every package manager Odgra can bisect: its files, the file that pins the versions, how to install and
+// how the user takes the result.
+export const KINDS = {
+  npm: {
+    files: NPM_FILES,
+    lock: "package-lock.json",
+    changes: npmChanges,
+    mix: npmMix,
+    install: "npm ci --prefer-offline --no-audit --no-fund || { rm -rf node_modules; false; }",
+    take: "npm ci",
+    page: (n, v) => `https://www.npmjs.com/package/${n}/v/${v}`,
+  },
+  pip: {
+    files: ["requirements.txt"],
+    lock: "requirements.txt",
+    changes: pipChanges,
+    mix: pipMix,
+    install: `if [ -z "$VIRTUAL_ENV" ]; then [ -d /odgra/venv ] || python3 -m venv /odgra/venv; export VIRTUAL_ENV=/odgra/venv PATH="/odgra/venv/bin:$PATH"; fi; python3 -m pip install -q --disable-pip-version-check -r requirements.txt`,
+    take: "pip install -r requirements.txt",
+    page: (n, v) => `https://pypi.org/project/${n}/${v}/`,
+  },
+  ...locks,
+};
+const LOCKS = Object.entries(KINDS)
+  .map(([k, x]) => `${x.lock} (${k})`)
+  .join(", ");
 const show = (c) => `${c.name} ${c.from.join(", ")} -> ${c.to.join(", ")}`;
 
 export async function culprit(s, { check, before = "HEAD", folder = "", kind, seconds }) {
@@ -196,24 +219,26 @@ export async function culprit(s, { check, before = "HEAD", folder = "", kind, se
     now = await s.visit(start, async (w) => {
       const c = box(w),
         o = {};
-      for (const f of [...NPM_FILES, "requirements.txt"]) o[f] = await c.read(f);
+      for (const f of new Set(Object.values(KINDS).flatMap((k) => k.files))) o[f] = await c.read(f);
       return o;
     });
-  const has = { npm: !!now["package-lock.json"], pip: !!now["requirements.txt"] };
-  if (kind && !has[kind])
+  if (kind && !KINDS[kind]) throw Error(`kind must be one of ${Object.keys(KINDS).join(", ")}`);
+  const has = Object.keys(KINDS).filter((k) => now[KINDS[k].lock] !== undefined);
+  if (kind && !has.includes(kind)) throw Error(`there is no ${KINDS[kind].lock} in ${home}`);
+  if (!kind && has.length > 1)
     throw Error(
-      `there is no ${kind === "npm" ? "package-lock.json" : "requirements.txt"} in ${home}`,
+      `this folder has ${has.map((k) => KINDS[k].lock).join(" and ")}. Say which in \`kind\``,
     );
-  if (!kind && has.npm && has.pip)
-    throw Error("this folder has both package-lock.json and requirements.txt. Say which in `kind`");
-  kind ??= has.npm ? "npm" : has.pip ? "pip" : null;
+  kind ??= has[0];
   if (!kind)
     throw Error(
-      `no package-lock.json or requirements.txt in ${home}. Put the project in first, or name its folder`,
+      `no lock file in ${home}: one of ${LOCKS}. Put the project in first, or name its folder`,
     );
-  const files = kind === "npm" ? NPM_FILES : ["requirements.txt"],
-    after = Object.fromEntries(files.map((f) => [f, now[f]]));
-  if (kind === "npm" && !after["package.json"]) throw Error(`no package.json in ${home}`);
+  const K = KINDS[kind],
+    files = K.files,
+    after = Object.fromEntries(files.map((f) => [f, now[f]])),
+    missing = files.filter((f) => after[f] === undefined);
+  if (missing.length) throw Error(`no ${missing.join(" or ")} in ${home}`);
 
   // The files from before the update: a world, or a git revision of the real project.
   let old, from;
@@ -236,11 +261,11 @@ export async function culprit(s, { check, before = "HEAD", folder = "", kind, se
   if (!old)
     throw Error(`${from} has no ${files.join(" and ")} in ${folder || "the project folder"}`);
 
-  const diff = kind === "npm" ? npmChanges(old, after) : pipChanges(old, after),
-    mix = (held) => (kind === "npm" ? npmMix(old, after, held) : pipMix(old, after, held)),
+  const diff = K.changes(old, after),
+    mix = (held) => K.mix(old, after, held),
     head = `${diff.list.length} packages changed version between ${from} and world ${start}${diff.added || diff.removed ? ` (${diff.added} added, ${diff.removed} gone)` : ""}.`;
   if (!diff.list.length)
-    return `${head} ${kind === "npm" ? "The lock files" : "The pinned requirements"} list the same versions, so the break is not in a version change. Try blame with the same check.`;
+    return `${head} ${kind === "pip" ? "The pinned requirements" : "The lock files"} list the same versions, so the break is not in a version change. Try blame with the same check.`;
 
   // Known malware among the versions about to be installed stops it before anything is installed.
   const evil = await malware(
@@ -249,10 +274,7 @@ export async function culprit(s, { check, before = "HEAD", folder = "", kind, se
   );
   if (evil) return evil;
 
-  const install =
-      kind === "npm"
-        ? "npm ci --prefer-offline --no-audit --no-fund || { rm -rf node_modules; false; }"
-        : `if [ -z "$VIRTUAL_ENV" ]; then [ -d /odgra/venv ] || python3 -m venv /odgra/venv; export VIRTUAL_ENV=/odgra/venv PATH="/odgra/venv/bin:$PATH"; fi; python3 -m pip install -q --disable-pip-version-check -r requirements.txt`,
+  const install = K.install,
     put = async (c, set) => {
       for (const [f, b] of Object.entries(set)) await c.write(f, b);
     },
@@ -365,7 +387,7 @@ export async function culprit(s, { check, before = "HEAD", folder = "", kind, se
           p.direct ? "direct" : "inside, via " + (p.via.slice(0, 3).join(", ") || "?"),
         );
     } catch {}
-  } else for (const c of guilty) vias.set(c.name, "pinned in requirements.txt");
+  } else if (kind === "pip") for (const c of guilty) vias.set(c.name, "pinned in requirements.txt");
 
   const lines = [
     head,
@@ -373,13 +395,13 @@ export async function culprit(s, { check, before = "HEAD", folder = "", kind, se
     `\n${guilty.length === 1 ? "Holding back this update is enough for the check to pass" : `All ${guilty.length} of these updates must be held back for the check to pass`}${r.done ? "" : " (time ran out, so the set may still be larger than needed)"}:`,
     ...guilty.map(
       (c) =>
-        `  ${show(c)}${vias.get(c.name) ? ` (${vias.get(c.name)})` : ""}\n    ${page(kind, c.name, c.to[0])}`,
+        `  ${show(c)}${vias.get(c.name) ? ` (${vias.get(c.name)})` : ""}\n    ${K.page(c.name, c.to[0])}`,
     ),
     `\nFound in ${r.rounds} rounds, ${seen.size} installs in all.`,
   ];
   if (fix.ok)
     lines.push(
-      `World ${fix.n.id} has every other update and the check passes there. To take it, call keep with world ${fix.n.id} and save ${JSON.stringify(files.map((f) => (folder ? folder + "/" : "") + f))}, then run ${kind === "npm" ? "npm ci" : "pip install -r requirements.txt"} in the real project.`,
+      `World ${fix.n.id} has every other update and the check passes there. To take it, call keep with world ${fix.n.id} and save ${JSON.stringify(files.map((f) => (folder ? folder + "/" : "") + f))}, then run ${K.take} in the real project.`,
     );
   else
     lines.push(

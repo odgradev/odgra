@@ -107,14 +107,14 @@ const PLAIN =
 const base = (c) => c[0].split(" ")[0].split("/").pop(),
   // Odgra's own commands in the world.
   OWN = /\/odgra\/(spy|cmd|wrap)\b/,
-  USUAL = { pip: ["~/.netrc"] };
+  USUAL = { pip: ["~/.netrc"], go: ["~/.netrc"] };
 export function verdict(o) {
   const home = o.home,
     pretty = (p) => p.replace(home + "/", "~/"),
     opened = Object.keys(o.opens || {})
       .filter((p) => o.planted.includes(p))
       .map(pretty),
-    // pip looks in ~/.netrc for passwords of package indexes itself.
+    // pip and Go look in ~/.netrc for passwords of package indexes themselves.
     usual = opened.filter((p) => (USUAL[o.kind] || []).includes(p)),
     secrets = opened.filter((p) => !usual.includes(p)),
     // Lifecycle scripts run through sh -c: those are what packages asked to run.
@@ -161,7 +161,7 @@ export function report(v, o) {
           .join(
             "\n",
           )}${o.installScripts.length > 25 ? `\n  and ${o.installScripts.length - 25} more` : ""}`
-      : `\n${o.kind === "npm" ? "No package has an install script." : "Every package came as a wheel, so no package code ran while installing."}`,
+      : `\n${o.none || MANAGERS[o.kind]?.none || MANAGERS.npm.none}`,
   );
   if (v.scripts.length)
     L.push(
@@ -188,6 +188,123 @@ export function report(v, o) {
   return L.join("\n");
 }
 
+// ---- the package managers ----
+// For each: the file that marks a project, the command that installs it or the named packages, the folders
+// where packages are supposed to land, and a command that prints, as JSON, the packages whose own code
+// runs while installing.
+const listJs = (src) => `node -e ${q(src)}`;
+export const MANAGERS = {
+  npm: {
+    file: "package.json",
+    tool: "npm",
+    install: (home, pk) =>
+      pk
+        ? `mkdir -p ${PROBE} && cd ${PROBE} && echo '{"name":"odgra-probe","private":true}' > package.json && npm install --no-audit --no-fund --no-update-notifier ${pk.map(q).join(" ")}`
+        : `cd ${q(home)} && rm -rf node_modules && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund --no-update-notifier; else npm install --no-audit --no-fund --no-update-notifier; fi`,
+    skip: (where, H) => [`${H}/.npm`, `${where}/node_modules`],
+    quiet: ["package-lock.json", "package.json"],
+    scripts: listJs(
+      `const fs=require("fs"),p=require("path"),o=[];const walk=d=>{let l;try{l=fs.readdirSync(d)}catch{return}for(const x of l){if(x===".bin")continue;const f=p.join(d,x);if(x.startsWith("@")){walk(f);continue}try{const j=JSON.parse(fs.readFileSync(p.join(f,"package.json"),"utf8"));const s=j.scripts||{};for(const k of ["preinstall","install","postinstall"])if(s[k])o.push(j.name+"@"+j.version+" "+k+": "+s[k].slice(0,160));if(!s.install&&!s.preinstall&&fs.existsSync(p.join(f,"binding.gyp")))o.push(j.name+"@"+j.version+" install: node-gyp rebuild (binding.gyp)")}catch{}walk(p.join(f,"node_modules"))}};walk("node_modules");console.log(JSON.stringify(o))`,
+    ),
+    none: "No package has an install script.",
+  },
+  pip: {
+    file: "requirements.txt",
+    tool: "python3",
+    install: (home, pk) =>
+      `mkdir -p ${PROBE} && python3 -m venv ${PROBE}/venv && cd ${q(pk ? PROBE : home)} && ${PROBE}/venv/bin/pip install -q --disable-pip-version-check --report ${PROBE}/report.json ${pk ? pk.map(q).join(" ") : "-r requirements.txt"}`,
+    skip: () => [`${PROBE}/venv`],
+    quiet: [],
+    scripts: `python3 -c ${q(`import json\ntry:\n    r = json.load(open("${PROBE}/report.json"))\nexcept Exception:\n    r = {"install": []}\nprint(json.dumps([i["metadata"]["name"] + " " + i["metadata"]["version"] + ": built from source, its setup code ran" for i in r["install"] if not i.get("download_info", {}).get("url", "").endswith(".whl")]))`)}`,
+    none: "Every package came as a wheel, so no package code ran while installing.",
+  },
+  // Building runs build.rs scripts and procedural macros, which is where crates run code of their own.
+  cargo: {
+    file: "Cargo.toml",
+    tool: "cargo",
+    install: (home, pk) =>
+      pk
+        ? `mkdir -p ${PROBE} && cd ${PROBE} && cargo init -q --vcs none --lib --name odgra_probe && cargo add -q ${pk.map((p) => q(/@[=<>~^]/.test(p) ? p : p.replace("@", "@="))).join(" ")} && cargo build -q`
+        : `cd ${q(home)} && cargo build -q`,
+    skip: (where, H) => [
+      `${H}/.cargo/registry`,
+      `${H}/.cargo/git`,
+      `${H}/.cargo/.package-cache`,
+      `${H}/.cargo/.package-cache-mutate`,
+      `${H}/.cargo/.global-cache`,
+      `${where}/target`,
+    ],
+    quiet: ["Cargo.lock", "Cargo.toml"],
+    scripts: `cargo metadata -q --format-version 1 | ${listJs(`let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const m=JSON.parse(s),own=new Set(m.workspace_members),o=[];for(const p of m.packages){if(own.has(p.id))continue;for(const t of p.targets){if(t.kind.includes("custom-build"))o.push(p.name+" "+p.version+": build script (build.rs)");if(t.kind.includes("proc-macro"))o.push(p.name+" "+p.version+": procedural macro")}}console.log(JSON.stringify(o))})`)}`,
+    none: "No crate has a build script or a procedural macro, so no crate code ran while building.",
+  },
+  go: {
+    file: "go.mod",
+    tool: "go",
+    install: (home, pk) =>
+      pk
+        ? `mkdir -p ${PROBE} && cd ${PROBE} && go mod init odgra.dev/probe >/dev/null 2>&1; go get ${pk.map(q).join(" ")}`
+        : `cd ${q(home)} && go mod download && go build ./...`,
+    skip: (where, H) => [`${H}/go/pkg`, `${H}/.config/go`],
+    quiet: ["go.mod", "go.sum"],
+    scripts: "echo []",
+    none: "Go runs no code of the modules while downloading or building them.",
+  },
+  // Gems with native extensions run their extconf.rb. They are installed next to the project, so that gem
+  // programs do not land in /usr/local/bin and pass for a break-in.
+  bundler: {
+    file: "Gemfile",
+    tool: "bundle",
+    install: (home, pk) =>
+      pk
+        ? `mkdir -p ${PROBE} && cd ${PROBE} && printf 'source "https://rubygems.org"\\n' > Gemfile && ${pk
+            .map((p) => {
+              const [n, v] = p.split("@");
+              return `echo ${q(`gem "${n}"${v ? `, "${v}"` : ""}`)} >> Gemfile`;
+            })
+            .join(
+              " && ",
+            )} && bundle config set --local path vendor/bundle && bundle install --quiet`
+        : `cd ${q(home)} && bundle config set --local path vendor/bundle && bundle install --quiet`,
+    skip: (where, H) => [
+      `${where}/vendor/bundle`,
+      `${where}/.bundle`,
+      `${H}/.bundle`,
+      `${H}/.gem`,
+      `${H}/.local/share/gem`,
+    ],
+    quiet: ["Gemfile.lock", "Gemfile"],
+    scripts: `find vendor/bundle -path '*/gems/*/ext/*' -name extconf.rb 2>/dev/null | sed -E 's|.*/gems/([^/]+)/ext/.*|\\1: native extension (extconf.rb)|' | sort -u | ${listJs(`let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify(s.split("\\n").filter(Boolean))))`)}`,
+    none: "No gem has a native extension, so no gem code ran while installing.",
+  },
+  // Composer runs the project's install scripts and the plugins it allows.
+  composer: {
+    file: "composer.json",
+    tool: "composer",
+    install: (home, pk) =>
+      pk
+        ? `mkdir -p ${PROBE} && cd ${PROBE} && echo '{}' > composer.json && composer require --no-interaction --no-progress ${pk.map((p) => q(p.replace("@", ":"))).join(" ")}`
+        : `cd ${q(home)} && composer install --no-interaction --no-progress`,
+    skip: (where, H) => [
+      `${where}/vendor`,
+      `${H}/.composer`,
+      `${H}/.config/composer`,
+      `${H}/.local/share/composer`,
+    ],
+    quiet: ["composer.lock", "composer.json"],
+    scripts: listJs(
+      `const fs=require("fs"),o=[];try{const s=JSON.parse(fs.readFileSync("composer.json","utf8")).scripts||{};for(const k of ["pre-install-cmd","post-install-cmd","pre-update-cmd","post-update-cmd","post-autoload-dump"])if(s[k])o.push("the project "+k+": "+[].concat(s[k]).join("; ").slice(0,160))}catch{}try{let j=JSON.parse(fs.readFileSync("vendor/composer/installed.json","utf8"));j=j.packages||j;for(const p of j)if(p.type==="composer-plugin")o.push(p.name+" "+p.version+": Composer plugin")}catch{}console.log(JSON.stringify(o))`,
+    ),
+    none: "No Composer plugin or install script, so no package code ran while installing.",
+  },
+};
+const APT = {
+  cargo: "cargo",
+  go: "golang-go",
+  bundle: "ruby-bundler ruby-dev build-essential",
+  composer: "composer",
+};
+
 // ---- the run ----
 export async function audit(s, { packages, kind, folder = "", seconds }) {
   if (!s.big)
@@ -195,26 +312,44 @@ export async function audit(s, { packages, kind, folder = "", seconds }) {
   folder = folder.replace(/^\/work(\/|$)/, "").replace(/^\.\/|\/+$/g, "");
   if (folder === ".") folder = "";
   if (folder && !s.good(folder)) throw Error(`bad folder name ${folder}`);
+  if (kind && !MANAGERS[kind])
+    throw Error(`kind must be one of ${Object.keys(MANAGERS).join(", ")}`);
   if (packages?.length && packages.some((p) => !/^[@\w][\w./@=<>~^!+:-]*$/.test(p)))
     throw Error("packages must be plain names with versions, like left-pad@1.3.0 or six==1.16.0");
   await s.live();
   const home = "/work" + (folder ? "/" + folder : ""),
-    n = Math.max(30, Math.min(540, seconds || 300));
+    n = Math.max(30, Math.min(540, seconds || 300)),
+    pk = packages?.length ? packages : null;
   return s.visit(s.at, async (w) => {
     const sh = async (cmd, t = 60) => s.exec(w, cmd, t),
       info = await sh(
-        `printf '%s\\n' "$HOME"; [ -f ${q(home)}/package.json ] && echo npm; [ -f ${q(home)}/requirements.txt ] && echo pip; true`,
+        `printf '%s\\n' "$HOME"; ${Object.entries(MANAGERS)
+          .map(([k, m]) => `[ -f ${q(home + "/" + m.file)} ] && echo ${k};`)
+          .join(" ")} true`,
       ),
       [HOME, ...has] = info.out.trim().split("\n");
-    if (!packages?.length) {
-      if (!kind && has.includes("npm") && has.includes("pip"))
-        throw Error("this folder has both package.json and requirements.txt. Say which in `kind`");
-      kind ??= has.includes("npm") ? "npm" : has.includes("pip") ? "pip" : null;
+    if (!pk) {
+      if (!kind && has.length > 1)
+        throw Error(
+          `this folder has ${has.map((k) => MANAGERS[k].file).join(" and ")}. Say which in \`kind\``,
+        );
+      kind ??= has[0];
       if (!kind || !has.includes(kind))
         throw Error(
-          `no ${kind === "pip" ? "requirements.txt" : "package.json"} in ${home}. Put the project in first, name its folder, or name packages`,
+          `no ${
+            kind
+              ? MANAGERS[kind].file
+              : Object.values(MANAGERS)
+                  .map((m) => m.file)
+                  .join(", ")
+          } in ${home}. Put the project in first, name its folder, or name packages`,
         );
-    } else kind ??= packages.some((p) => p.includes("==")) ? "pip" : "npm";
+    } else kind ??= pk.some((p) => p.includes("==")) ? "pip" : "npm";
+    const M = MANAGERS[kind];
+    if ((await sh(`command -v ${M.tool}`, 10)).code)
+      throw Error(
+        `${M.tool} is not installed in this world. Install it there first, e.g. with run: apt-get install -y ${APT[M.tool] || M.tool}`,
+      );
 
     // The fakes, the marker for new files and the watcher, then the install.
     const B = baits(home),
@@ -234,13 +369,8 @@ export async function audit(s, { packages, kind, folder = "", seconds }) {
     if (placed.code) throw Error("planting the fake secrets failed: " + tail(placed.out, 300));
     const dirs = [...new Set(planted.map((p) => p.slice(0, p.lastIndexOf("/"))))];
     await w.call("put", { path: "/odgra/spy.py", body: SPY });
-    const where = packages?.length ? PROBE : home,
-      cmd =
-        kind === "npm"
-          ? packages?.length
-            ? `mkdir -p ${PROBE} && cd ${PROBE} && echo '{"name":"odgra-probe","private":true}' > package.json && npm install --no-audit --no-fund --no-update-notifier ${packages.map(q).join(" ")}`
-            : `cd ${q(home)} && rm -rf node_modules && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund --no-update-notifier; else npm install --no-audit --no-fund --no-update-notifier; fi`
-          : `mkdir -p ${PROBE} && python3 -m venv ${PROBE}/venv && cd ${q(where)} && ${PROBE}/venv/bin/pip install -q --disable-pip-version-check --report ${PROBE}/report.json ${packages?.length ? packages.map(q).join(" ") : "-r requirements.txt"}`,
+    const where = pk ? PROBE : home,
+      cmd = M.install(home, pk),
       start = await sh(
         `rm -f /odgra/spy.stop /odgra/spy.ready /odgra/spy.json; touch /odgra/spy.mark; sleep 0.05; nohup python3 /odgra/spy.py ${q(JSON.stringify(dirs))} > /odgra/spy.log 2>&1 < /dev/null & i=0; while [ ! -f /odgra/spy.ready ] && [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done; [ -f /odgra/spy.ready ] || { cat /odgra/spy.log; exit 1; }`,
         30,
@@ -253,49 +383,31 @@ export async function audit(s, { packages, kind, folder = "", seconds }) {
       "touch /odgra/spy.stop; i=0; while [ ! -f /odgra/spy.json ] && [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done",
       20,
     );
-    const spy = JSON.parse((await sh("cat /odgra/spy.json")).out || "{}"),
+    // Read whole: a long install leaves more than a command's output may hold.
+    const spy = JSON.parse(
+        (await w.call("sh", { cmd: "cat /odgra/spy.json", ms: 30000 })).out || "{}",
+      ),
       skip = [
         "/proc",
         "/sys",
         "/dev",
         "/run",
         "/odgra",
-        `${HOME}/.npm`,
         `${HOME}/.cache`,
-        `${PROBE}/node_modules`,
-        `${PROBE}/venv`,
-        `${home}/node_modules`,
         "/var/cache",
         "/var/log",
+        ...M.skip(where, HOME),
       ],
       found = await sh(
         `find / -xdev \\( ${skip.map((p) => `-path ${q(p)}`).join(" -o ")} \\) -prune -o -newer /odgra/spy.mark \\( -type f -o -type l \\) -print 2>/dev/null | head -400`,
         60,
       ),
+      quiet = new Set([...M.quiet.map((f) => `${where}/${f}`), `${PROBE}/report.json`]),
       files = found.out
         .split("\n")
         .filter(Boolean)
-        .filter(
-          (f) =>
-            !/\/__pycache__\//.test(f) &&
-            ![
-              `${where}/package-lock.json`,
-              `${where}/package.json`,
-              `${PROBE}/report.json`,
-            ].includes(f),
-        ),
-      scripts =
-        kind === "npm"
-          ? (
-              await sh(
-                `cd ${q(where)} && node -e ${q(`const fs=require("fs"),p=require("path"),o=[];const walk=d=>{let l;try{l=fs.readdirSync(d)}catch{return}for(const x of l){if(x===".bin")continue;const f=p.join(d,x);if(x.startsWith("@")){walk(f);continue}try{const j=JSON.parse(fs.readFileSync(p.join(f,"package.json"),"utf8"));const s=j.scripts||{};for(const k of ["preinstall","install","postinstall"])if(s[k])o.push(j.name+"@"+j.version+" "+k+": "+s[k].slice(0,160));if(!s.install&&!s.preinstall&&fs.existsSync(p.join(f,"binding.gyp")))o.push(j.name+"@"+j.version+" install: node-gyp rebuild (binding.gyp)")}catch{}walk(p.join(f,"node_modules"))}};walk("node_modules");console.log(JSON.stringify(o))`)}`,
-              )
-            ).out
-          : (
-              await sh(
-                `python3 -c ${q(`import json\ntry:\n    r = json.load(open("${PROBE}/report.json"))\nexcept Exception:\n    r = {"install": []}\nprint(json.dumps([i["metadata"]["name"] + " " + i["metadata"]["version"] + ": built from source, its setup code ran" for i in r["install"] if not i.get("download_info", {}).get("url", "").endswith(".whl")]))`)}`,
-              )
-            ).out,
+        .filter((f) => !/\/__pycache__\//.test(f) && !quiet.has(f)),
+      scripts = (await sh(`cd ${q(where)} && ${M.scripts}`, 60)).out,
       L = (s.lookout ??= new Lookout(s.site)),
       wire = await wires(L, kind, [talked]),
       o = {
@@ -314,8 +426,9 @@ export async function audit(s, { packages, kind, folder = "", seconds }) {
       list = JSON.parse(scripts.trim().split("\n").pop());
     } catch {}
     return report(v, {
-      head: `Installed ${packages?.length ? packages.join(" ") : `the ${kind === "npm" ? "npm" : "pip"} packages of ${home}`} (exit ${r.code}, ${(r.ms / 1000).toFixed(1)} s) and watched what it did.`,
+      head: `Installed ${pk ? pk.join(" ") : `the ${kind} packages of ${home}`} (exit ${r.code}, ${(r.ms / 1000).toFixed(1)} s) and watched what it did.`,
       kind,
+      none: M.none,
       installScripts: list,
       net: wire.line,
       inotify: spy.inotify,

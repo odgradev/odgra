@@ -50,7 +50,7 @@ If the laptop machine is not installed or this computer is slow, `machine` with 
 
 Before installing a package that is new to the project, little known or suspicious, call `audit` with it on the laptop machine. If the result has DANGER lines, do not install it on the real computer, and tell the user what it did.
 
-When the project broke after packages were updated, `put` it on the laptop machine and call `culprit` with its test command; pass `before` when the old versions are not in git HEAD. Offer the world it leaves to hold that package back, or adapt the code to the new version.
+When the project broke after packages were updated, `put` it on the laptop machine and call `culprit` with its test command (npm, pip, Cargo, Go, Bundler and Composer lock files); pass `before` when the old versions are not in git HEAD. Offer the world it leaves to hold that package back, or adapt the code to the new version.
 
 When a test fails only sometimes, or before trusting a test suite that has failed at random, call `flaky` with the test command. For a test bound to a time zone, fix the code or the test to use an explicit zone; for one that fails together with others only, find the state they share. Call `flaky` again to confirm.
 

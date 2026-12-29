@@ -44,6 +44,11 @@ const heard = (w) => w.call("net").catch(() => null);
 const HOME = {
   npm: /(^|\.)(npmjs\.org|npmjs\.com|yarnpkg\.com|github\.com|githubusercontent\.com|nodejs\.org)$/,
   pip: /(^|\.)(pypi\.org|pythonhosted\.org|github\.com|githubusercontent\.com|python\.org)$/,
+  cargo: /(^|\.)(crates\.io|rust-lang\.org|github\.com|githubusercontent\.com)$/,
+  go: /(^|\.)(proxy\.golang\.org|sum\.golang\.org|golang\.org|go\.dev|storage\.googleapis\.com|github\.com|githubusercontent\.com|gopkg\.in)$/,
+  bundler: /(^|\.)(rubygems\.org|ruby-lang\.org|github\.com|githubusercontent\.com)$/,
+  composer:
+    /(^|\.)(packagist\.org|getcomposer\.org|github\.com|githubusercontent\.com|codeload\.github\.com)$/,
 };
 // The hosts that installing talked to beyond the registries, and what the security world knows of them.
 export async function wires(L, kind, notes) {
@@ -51,7 +56,8 @@ export async function wires(L, kind, notes) {
   for (const n of notes.filter(Boolean))
     for (const h of n.hosts) {
       const k = h.name || h.ip;
-      if (!HOME[kind].test(k)) out.set(k, [...new Set([...(out.get(k) || []), ...h.ports])]);
+      if (!(HOME[kind] || HOME.npm).test(k))
+        out.set(k, [...new Set([...(out.get(k) || []), ...h.ports])]);
     }
   if (!notes.some(Boolean)) return { line: "", alarm: [] };
   if (!out.size)

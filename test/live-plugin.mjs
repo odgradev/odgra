@@ -32,7 +32,7 @@ export function plugin(env = {}) {
   const T = (name, a = {}) =>
     new Promise((r, no) => {
       const i = ++id,
-        t = setTimeout(() => no(Error(`no answer: ${name} ${noise.slice(-300)}`)), 400000);
+        t = setTimeout(() => no(Error(`no answer: ${name} ${noise.slice(-300)}`)), 620000);
       wait.set(i, (x) => (clearTimeout(t), r(x)));
       p.stdin.write(
         JSON.stringify({

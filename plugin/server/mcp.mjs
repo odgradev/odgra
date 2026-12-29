@@ -182,19 +182,22 @@ const T = {
     safe,
   ],
   audit: [
-    "Watch what installing packages does, before they reach the real computer. Installs the project's npm or pip packages, or the packages named, in a throwaway copy with fake secrets planted (SSH, cloud and registry keys, tokens, wallets, a browser's saved logins, a .env file), and reports every planted secret that was opened, files written where code runs on its own (shell startup files, cron, PATH folders), programs that download or open shells, hosts reached beyond the registries and checked against threat feeds, and every install script. Needs the laptop or cloud machine; hosts are seen on the laptop machine only. Changes no world.",
+    "Watch what installing packages does, before they reach the real computer. Installs the project's packages (npm, pip, Cargo, Go modules, Bundler or Composer), or the packages named, in a throwaway copy with fake secrets planted (SSH, cloud and registry keys, tokens, wallets, a browser's saved logins, a .env file), and reports every planted secret that was opened, files written where code runs on its own (shell startup files, cron, PATH folders), programs that download or open shells, hosts reached beyond the registries and checked against threat feeds, and every install script, build script, native extension or plugin. The package manager must be installed in the world (apt-get for cargo, golang-go, ruby-bundler or composer). Needs the laptop or cloud machine; hosts are seen on the laptop machine only. Changes no world.",
     obj(
       {
         packages: arr(
-          str("A package with its version, e.g. left-pad@1.3.0 or six==1.16.0"),
+          str(
+            "A package with its version, e.g. left-pad@1.3.0, six==1.16.0, serde@1.0.200, github.com/google/uuid@v1.6.0, rack@3.1.0 or monolog/monolog@3.7.0",
+          ),
           "Packages to try instead of the project's own",
         ),
         kind: {
           type: "string",
-          enum: ["npm", "pip"],
-          description: "npm or pip, when it is not clear",
+          enum: ["npm", "pip", "cargo", "go", "bundler", "composer"],
+          description:
+            "The package manager, when the folder has several or the packages are not npm ones",
         },
-        folder: str("Folder of package.json or requirements.txt inside /work, if not the top"),
+        folder: str("Folder of the project inside /work, if not the top"),
         seconds: num("Time limit for the install, default 300"),
       },
       [],
@@ -202,18 +205,18 @@ const T = {
     safe,
   ],
   culprit: [
-    "Find which dependency update broke the project. Compares package-lock.json or the pinned requirements.txt of the current world with an earlier version (a git revision of the project, HEAD by default, or a world), then installs the new set with some packages held back at their old versions in many worlds at once and lets the check decide, until the update or the few updates that break it together are named. Leaves a world with every other update, ready to keep. Needs the laptop or cloud machine.",
+    "Find which dependency update broke the project. Compares the lock file of the current world (package-lock.json, pinned requirements.txt, Cargo.lock, go.mod, Gemfile.lock or composer.lock) with an earlier version (a git revision of the project, HEAD by default, or a world), then installs the new set with some packages held back at their old versions in many worlds at once and lets the check decide, until the update or the few updates that break it together are named. Leaves a world with every other update, ready to keep. Needs the laptop or cloud machine.",
     obj(
       {
         check: str("Shell command that exits with 0 only when the project works, e.g. npm test"),
         before: str(
           "Where the old packages are: a git revision of the project such as HEAD or main~1, or a world number. Default HEAD",
         ),
-        folder: str("Folder of package.json or requirements.txt inside /work, if not the top"),
+        folder: str("Folder of the project inside /work, if not the top"),
         kind: {
           type: "string",
-          enum: ["npm", "pip"],
-          description: "npm or pip, when the folder has both",
+          enum: ["npm", "pip", "cargo", "go", "bundler", "composer"],
+          description: "The package manager, when the folder has several lock files",
         },
         seconds: num("Time limit per check, default 120"),
       },
