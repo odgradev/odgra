@@ -115,7 +115,9 @@ export const PROVIDERS = [
     id: "nvidia",
     key: "NVIDIA_API_KEY",
     url: "https://integrate.api.nvidia.com/v1/chat/completions",
-    model: (e) => e.NVIDIA_MODEL || "qwen/qwen4-35b-a3b",
+    model: (e) => e.NVIDIA_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b",
+    // Its long reasoning does not fit the time limit; without it the answers are as good and come in seconds.
+    extra: { chat_template_kwargs: { enable_thinking: false } },
   },
   {
     id: "groq",
@@ -179,6 +181,7 @@ export async function chain(
               { role: "user", content },
             ],
             ...(p.paid ? { usage: { include: true } } : {}),
+            ...p.extra,
           }),
         });
         if (!r.ok) {
