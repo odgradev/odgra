@@ -1157,4 +1157,131 @@ for (let n = 2; n < 20; n++)
     /passed every time/,
   );
 }
+{
+  // Dependency culprits: what changed between two lock files, the mixes in between, and delta debugging.
+  const { npmChanges, npmMix, pipChanges, pipMix, ddmin } =
+    await import("../plugin/server/culprit.mjs");
+  const lock = (root, p) =>
+      JSON.stringify({ name: "app", lockfileVersion: 3, packages: { "": root, ...p } }, null, 2) +
+      "\n",
+    e = (version, extra = {}) => ({
+      version,
+      resolved: "https://registry.npmjs.org/x/-/x-" + version + ".tgz",
+      ...extra,
+    });
+  const old = {
+      "package.json":
+        JSON.stringify({ name: "app", dependencies: { chalk: "^4.1.2", ms: "2.0.0" } }, null, 2) +
+        "\n",
+      "package-lock.json": lock(
+        { dependencies: { chalk: "^4.1.2", ms: "2.0.0" } },
+        {
+          "node_modules/chalk": e("4.1.2", { dependencies: { "ansi-styles": "^4.1.0" } }),
+          "node_modules/ansi-styles": e("4.3.0"),
+          "node_modules/ms": e("2.0.0"),
+          "node_modules/debug/node_modules/ms": e("2.0.0"),
+          "node_modules/debug": e("2.6.9"),
+          "node_modules/gone": e("1.0.0"),
+        },
+      ),
+    },
+    now = {
+      "package.json":
+        JSON.stringify({ name: "app", dependencies: { chalk: "^5.3.0", ms: "2.1.3" } }, null, 2) +
+        "\n",
+      "package-lock.json": lock(
+        { dependencies: { chalk: "^5.3.0", ms: "2.1.3" } },
+        {
+          "node_modules/chalk": e("5.3.0"),
+          "node_modules/ms": e("2.1.3"),
+          "node_modules/debug/node_modules/ms": e("2.0.0"),
+          "node_modules/debug": e("2.6.9"),
+          "node_modules/fresh": e("1.0.0"),
+          "node_modules/local": { link: true, resolved: "../local" },
+        },
+      ),
+    };
+  const d = npmChanges(old, now);
+  assert.deepEqual(d.list, [
+    { name: "chalk", from: ["4.1.2"], to: ["5.3.0"] },
+    { name: "ms", from: ["2.0.0"], to: ["2.0.0", "2.1.3"] },
+  ]);
+  assert.deepEqual([d.added, d.removed], [1, 2]);
+  const m = npmMix(old, now, ["chalk"]),
+    ml = JSON.parse(m["package-lock.json"]).packages;
+  assert.equal(ml["node_modules/chalk"].version, "4.1.2");
+  assert.equal(ml["node_modules/ansi-styles"].version, "4.3.0");
+  assert.equal(ml["node_modules/ms"].version, "2.1.3");
+  assert.equal(ml["node_modules/fresh"].version, "1.0.0");
+  assert.deepEqual(ml[""].dependencies, { chalk: "^4.1.2", ms: "2.1.3" });
+  assert.deepEqual(JSON.parse(m["package.json"]).dependencies, { chalk: "^4.1.2", ms: "2.1.3" });
+  assert.equal(m["package-lock.json"].endsWith("}\n"), true);
+  assert.deepEqual(
+    npmChanges(old, npmMix(old, now, ["chalk", "ms"])).list.map((c) => c.name),
+    [],
+  );
+  const ro = {
+      "requirements.txt":
+        "# app\nrequests==2.31.0\npackaging==21.3 ; python_version >= '3.8'\nsix==1.15.0\n-r more.txt\nflask>=2\n",
+    },
+    rn = {
+      "requirements.txt":
+        "# app\nrequests==2.32.3\npackaging==24.1 ; python_version >= '3.8'\nsix==1.15.0\n-r more.txt\nflask>=3\nidna==3.7\n",
+    };
+  assert.deepEqual(pipChanges(ro, rn), {
+    list: [
+      { name: "flask", from: [">=2"], to: [">=3"] },
+      { name: "packaging", from: ["21.3"], to: ["24.1"] },
+      { name: "requests", from: ["2.31.0"], to: ["2.32.3"] },
+    ],
+    added: 1,
+    removed: 0,
+  });
+  assert.equal(
+    pipMix(ro, rn, ["packaging"])["requirements.txt"],
+    "# app\nrequests==2.32.3\npackaging==21.3 ; python_version >= '3.8'\nsix==1.15.0\n-r more.txt\nflask>=3\nidna==3.7\n",
+  );
+  assert.equal(
+    pipMix({ "requirements.txt": "a==1\r\n" }, { "requirements.txt": "a==2\r\nb==1\r\n" }, ["a"])[
+      "requirements.txt"
+    ],
+    "a==1\r\nb==1\r\n",
+  );
+  // ddmin: one culprit among eight, two that each break it, two that break it only together, and the
+  // time running out.
+  const names = ["a", "b", "c", "d", "e", "f", "g", "h"],
+    tries = [],
+    by = (bad) => async (held) => (tries.push(held.join("")), bad(new Set(held)));
+  assert.deepEqual(
+    (
+      await ddmin(
+        names,
+        by((h) => h.has("f")),
+        { width: 4 },
+      )
+    ).held,
+    ["f"],
+  );
+  const two = await ddmin(
+    names,
+    by((h) => h.has("b") && h.has("g")),
+  );
+  assert.deepEqual(two.held, ["b", "g"]);
+  assert.equal(two.done, true);
+  const pair = (
+    await ddmin(
+      names,
+      by((h) => h.has("b") || h.has("g")),
+    )
+  ).held;
+  assert.ok(pair.length === 1 && "bg".includes(pair[0]));
+  let clock = 1;
+  const short = await ddmin(
+    names,
+    by((h) => h.has("c")),
+    { left: () => clock-- },
+  );
+  assert.equal(short.done, false);
+  assert.ok(short.held.includes("c") && short.held.length > 1);
+}
 console.log("unit: all passed");

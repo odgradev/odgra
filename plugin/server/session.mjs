@@ -12,6 +12,7 @@ import { Lookout } from "./lookout.mjs";
 import { Router } from "./preview.mjs";
 import { Sentry, issueOf, PICK, testFile, stack } from "./incident.mjs";
 import * as flaky from "./flaky.mjs";
+import { culprit } from "./culprit.mjs";
 const { diffFiles } = await load("diff.js"),
   S = await load("share.js"),
   arena = await load("arena.js"),
@@ -852,6 +853,13 @@ export class Session {
         "upgrade needs the laptop machine. Call machine with kind laptop, then put the project there",
       );
     return upgrade(this, a);
+  }
+  async culprit(a) {
+    if (!this.big)
+      throw Error(
+        "culprit needs the laptop or cloud machine. Call machine with kind laptop, then put the project there",
+      );
+    return culprit(this, a);
   }
   async runtime(a) {
     if (!this.big)

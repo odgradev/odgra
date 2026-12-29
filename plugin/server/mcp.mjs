@@ -181,6 +181,26 @@ const T = {
     ),
     safe,
   ],
+  culprit: [
+    "Find which dependency update broke the project. Compares package-lock.json or the pinned requirements.txt of the current world with an earlier version (a git revision of the project, HEAD by default, or a world), then installs the new set with some packages held back at their old versions in many worlds at once and lets the check decide, until the update or the few updates that break it together are named. Leaves a world with every other update, ready to keep. Needs the laptop or cloud machine.",
+    obj(
+      {
+        check: str("Shell command that exits with 0 only when the project works, e.g. npm test"),
+        before: str(
+          "Where the old packages are: a git revision of the project such as HEAD or main~1, or a world number. Default HEAD",
+        ),
+        folder: str("Folder of package.json or requirements.txt inside /work, if not the top"),
+        kind: {
+          type: "string",
+          enum: ["npm", "pip"],
+          description: "npm or pip, when the folder has both",
+        },
+        seconds: num("Time limit per check, default 120"),
+      },
+      ["check"],
+    ),
+    safe,
+  ],
   pr: [
     "Open a GitHub pull request with files of a world, on a new branch, with the steps that led to the world as evidence. The project on this computer and its git history are not touched. Refuses when the files hold what looks like keys or passwords: they are checked by key shapes here and sent to GitGuardian through the Odgra server (ODGRA_URL) first. Uses GITHUB_TOKEN, or the token of gh. Only when the user asked for a pull request.",
     obj(
