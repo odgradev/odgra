@@ -1051,4 +1051,110 @@ for (let n = 2; n < 20; n++)
     /"" *\)\)\nimport asyncio\nfrom jobs import run\n[\s\S]*asyncio\.run\(run\(\)\)/,
   );
 }
+{
+  // Flaky tests: names and outcomes from each runner, then flaky, broken and time zone bound tests.
+  const { results, verdict, report, conditions } = await import("../plugin/server/flaky.mjs");
+  const o = (m) => Object.fromEntries([...m].map(([k, v]) => [k, v.ok]));
+  assert.deepEqual(
+    o(
+      results(
+        "PASSED tests/test_a.py::test_x\nFAILED tests/test_a.py::test_y - assert 1 == 2\nERROR tests/test_b.py::test_z - OSError",
+      ),
+    ),
+    {
+      "tests/test_a.py::test_x": true,
+      "tests/test_a.py::test_y": false,
+      "tests/test_b.py::test_z": false,
+    },
+  );
+  assert.equal(
+    results("FAILED t.py::test_y - assert 1 == 2").get("t.py::test_y").why,
+    "assert 1 == 2",
+  );
+  assert.deepEqual(
+    o(
+      results(
+        "test_a (test_m.T.test_a) ... ok\ntest_b (test_m.T) ... FAIL\ntest_c (test_m.T.test_c) ... skipped 'no'",
+      ),
+    ),
+    { "test_m.T.test_a": true, "test_m.T.test_b": false },
+  );
+  assert.deepEqual(o(results("ok 1 - adds\nnot ok 2 - divides\nok 3 - later # SKIP not yet")), {
+    adds: true,
+    divides: false,
+  });
+  assert.deepEqual(
+    o(
+      results(
+        "\x1b[32m✔ adds (0.61ms)\x1b[39m\n✖ divides (1.2ms)\n  ✓ jest one (3 ms)\n  × vitest two",
+      ),
+    ),
+    {
+      adds: true,
+      divides: false,
+      "jest one": true,
+      "vitest two": false,
+    },
+  );
+  assert.deepEqual(o(results("ok 1 - a\nnot ok 1 - a")), { a: false });
+  const c = conditions(8);
+  assert.equal(new Set(c.map((x) => x.seed)).size, 8);
+  assert.deepEqual(
+    c.slice(0, 4).map((x) => x.zone),
+    ["UTC", "Los Angeles", "Kolkata", "Kiritimati"],
+  );
+  const run = (x, tests) => ({
+    ...x,
+    code: Object.values(tests).includes(false) ? 1 : 0,
+    out: "",
+    tests: new Map(
+      Object.entries(tests).map(([k, ok]) => [k, { ok, why: ok ? undefined : "boom " + k }]),
+    ),
+  });
+  const runs = c.map((x, i) =>
+    run(x, { stable: true, chance: i % 3 !== 1, clock: x.zone !== "Kiritimati", broken: false }),
+  );
+  runs.push({ ...conditions(9)[8], dead: "machine gone", tests: new Map() });
+  const v = verdict(runs);
+  assert.equal(v.ran.length, 8);
+  assert.deepEqual(
+    v.flaky.map((x) => [x.name, x.failed, x.of]),
+    [
+      ["chance", 3, 8],
+      ["clock", 2, 8],
+    ],
+  );
+  assert.equal(v.flaky[0].zones, null);
+  assert.deepEqual(v.flaky[1].zones, ["Kiritimati"]);
+  assert.deepEqual(
+    v.broken.map((x) => x.name),
+    ["broken"],
+  );
+  const r = report("python3 -m pytest -q", runs, v, new Map([["chance", { failed: 0, of: 4 }]]));
+  assert.match(r, /9 times .* 1 runs did not finish/);
+  assert.match(r, /FLAKY chance: failed in 3 of 8 runs\n  boom chance\n  Failing runs: 2, 5, 8/);
+  assert.match(r, /fails only together with other tests/);
+  assert.match(r, /FLAKY clock: .*\n.*\n  Fails exactly when the time zone is Kiritimati/);
+  assert.match(r, /To try it again: PYTHONHASHSEED=\d+ TZ='LINT-14' python3 -m pytest -q/);
+  assert.match(r, /broken rather than flaky: broken \(boom broken\)/);
+  const plain = (codes) =>
+    verdict(codes.map((code, i) => ({ ...c[i], code, out: "x", tests: new Map() })));
+  assert.equal(plain([0, 1, 0]).whole, true);
+  assert.match(
+    report(
+      "make test",
+      c.slice(0, 3).map((x, i) => ({ ...x, code: [0, 1, 0][i], out: "x", tests: new Map() })),
+      plain([0, 1, 0]),
+    ),
+    /command itself is flaky: it failed in 1 of 3/,
+  );
+  assert.match(
+    report(
+      "make test",
+      c.slice(0, 2).map((x) => ({ ...x, code: 0, out: "", tests: new Map() })),
+      plain([0, 0]),
+    ),
+    /passed every time/,
+  );
+}
 console.log("unit: all passed");

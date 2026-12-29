@@ -169,6 +169,18 @@ const T = {
     ),
     safe,
   ],
+  flaky: [
+    "Find flaky tests. Runs the test command many times at once in separate copies of the current world, each with its own PYTHONHASHSEED and time zone, and names the tests that pass in some runs and fail in others, with their error and how to repeat a failing run. Tells tests that depend on the time zone apart from those that fail by chance, and runs flaky pytest tests on their own to tell shared state from randomness. Reads pytest, unittest -v, node --test, jest and vitest; for other runners it compares exit codes. Changes nothing.",
+    obj(
+      {
+        command: str("Shell command that runs the tests, e.g. python3 -m pytest -q"),
+        runs: num("How many times, 4 to 40, default 12"),
+        seconds: num("Time limit per run, default 60"),
+      },
+      ["command"],
+    ),
+    safe,
+  ],
   pr: [
     "Open a GitHub pull request with files of a world, on a new branch, with the steps that led to the world as evidence. The project on this computer and its git history are not touched. Refuses when the files hold what looks like keys or passwords: they are checked by key shapes here and sent to GitGuardian through the Odgra server (ODGRA_URL) first. Uses GITHUB_TOKEN, or the token of gh. Only when the user asked for a pull request.",
     obj(

@@ -11,6 +11,7 @@ import { GitHub, shapes, repoOf, token } from "./github.mjs";
 import { Lookout } from "./lookout.mjs";
 import { Router } from "./preview.mjs";
 import { Sentry, issueOf, PICK, testFile, stack } from "./incident.mjs";
+import * as flaky from "./flaky.mjs";
 const { diffFiles } = await load("diff.js"),
   S = await load("share.js"),
   arena = await load("arena.js"),
@@ -802,6 +803,37 @@ export class Session {
       ? ` The check could not run in between, so ${r.between.map((n) => n.id).join(", ")} are suspects too.`
       : "";
     return `World ${r.bad.id} "${r.bad.label}" broke it. The check passes in world ${r.good.id} and fails from ${r.bad.id} on.${gap} Tested ${r.tested} of ${steps.length} worlds.\n\n${await this.compare({ a: r.good.id, b: r.bad.id })}\n\nYou are still in world ${this.at}. Use rewind with world ${r.good.id} to go back to before it broke.`;
+  }
+
+  // Run the tests many times in copies of this world, each with its own hash seed and time zone.
+  async flaky({ command, runs, seconds }) {
+    await this.live();
+    const from = this.at,
+      n = Math.max(4, Math.min(40, Math.round(runs || 12))),
+      go = (cmd, c) =>
+        this.visit(from, (w) => this.exec(w, flaky.env(c) + cmd, seconds)).then(
+          (r) => ({ ...c, ...r, tests: flaky.results(r.out) }),
+          (e) => ({ ...c, dead: e.message, tests: new Map() }),
+        ),
+      all = await Promise.all(flaky.conditions(n).map((c) => go(command, c))),
+      v = flaky.verdict(all),
+      alone = new Map(),
+      at = command.lastIndexOf("pytest");
+    // A flaky pytest test on its own: the same runner, only that test.
+    if (at >= 0 && /\bpytest\b/.test(command))
+      for (const x of v.flaky.filter((x) => x.name.includes("::")).slice(0, 3)) {
+        const cmd = command.slice(0, at + 6) + " '" + x.name.replace(/'/g, "'\\''") + "'",
+          rs = (
+            await Promise.all(flaky.conditions(Math.max(4, n >> 1)).map((c) => go(cmd, c)))
+          ).filter((r) => !r.dead && !r.late && r.tests.has(x.name));
+        if (rs.length)
+          alone.set(x.name, {
+            failed: rs.filter((r) => !r.tests.get(x.name).ok).length,
+            of: rs.length,
+          });
+      }
+    this.note("flaky");
+    return `${flaky.report(command, all, v, alone)}\n\nYou are still in world ${this.at}.`;
   }
 
   // ---- vulnerable packages ----
