@@ -61,7 +61,7 @@ export async function wires(L, kind, notes) {
       .filter(([, v]) => v.bad)
       .map(([h, v]) => `installing reached ${h}, known as hostile: ${v.bad.join("; ")}`);
   return {
-    line: `While installing, the packages also reached: ${[...out].map(([h, p]) => `${h} (${p.join(", ")})`).join(", ")}${r ? ` (checked with ${r.sources.join(", ") || "no source"})` : ""}.`,
+    line: `While installing, the packages also reached: ${[...out].map(([h, p]) => `${h} (${p.join(", ")})`).join(", ")}${r?.sources?.length ? ` (checked with ${r.sources.join(", ")})` : " (no threat feed could be asked, so they are not checked)"}.`,
     alarm,
   };
 }

@@ -271,7 +271,11 @@ class Lookout:
             self.seen.pop(ip, None)
 
     def report(self, ip, clear=False):
+        # One more look at the table, so a connection made just before this call is not missed.
+        fresh = [c for src, c in self.table() if src == ip]
         with self.lock:
+            if ip in self.seen:
+                self.seen[ip]["to"].update(c[:3] for c in fresh if c not in self.seen[ip]["old"])
             x = self.seen.get(ip) or {"names": {}, "to": set()}
             names, to = {k: sorted(v) for k, v in x["names"].items()}, sorted(x["to"])
             if clear and ip in self.seen:

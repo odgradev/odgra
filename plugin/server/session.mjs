@@ -13,6 +13,7 @@ import { Router } from "./preview.mjs";
 import { Sentry, issueOf, PICK, testFile, stack } from "./incident.mjs";
 import * as flaky from "./flaky.mjs";
 import { culprit } from "./culprit.mjs";
+import { audit } from "./audit.mjs";
 const { diffFiles } = await load("diff.js"),
   S = await load("share.js"),
   arena = await load("arena.js"),
@@ -853,6 +854,9 @@ export class Session {
         "upgrade needs the laptop machine. Call machine with kind laptop, then put the project there",
       );
     return upgrade(this, a);
+  }
+  async audit(a) {
+    return audit(this, a);
   }
   async culprit(a) {
     if (!this.big)

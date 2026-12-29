@@ -1,6 +1,6 @@
 ---
 name: odgra
-description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, flaky, culprit, upgrade, runtime, pr, preview, incident, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version, to find flaky tests or the dependency update that broke a project, or to turn a Sentry crash into a failing test.
+description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, flaky, culprit, audit, upgrade, runtime, pr, preview, incident, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version, to find flaky tests or the dependency update that broke a project, to see what installing a package does before it runs on the real computer, or to turn a Sentry crash into a failing test.
 ---
 
 # Odgra: a computer that forks
@@ -47,6 +47,8 @@ To let the user see a change, call `preview` with the world, the command that st
 If the laptop machine is not installed or this computer is slow, `machine` with `cloud` works the same way on Modal, if the user has an account.
 
 ## Pull requests
+
+Before installing a package that is new to the project, little known or suspicious, call `audit` with it on the laptop machine. If the result has DANGER lines, do not install it on the real computer, and tell the user what it did.
 
 When the project broke after packages were updated, `put` it on the laptop machine and call `culprit` with its test command; pass `before` when the old versions are not in git HEAD. Offer the world it leaves to hold that package back, or adapt the code to the new version.
 
