@@ -144,6 +144,43 @@ check(abs(total - 3300.25) &lt; 0.001,
         </div>
       </section>
 
+      <section class="session">
+        <div class="lead">
+          <p class="eyebrow">//what your agent sees</p>
+          <h2>delete, rewind,<br />try all three</h2>
+          <p>
+            An agent with the plugin removes the wrong files, goes back one step, then splits the
+            computer to try every number format at once. Only one survives the check.
+          </p>
+          <div class="actions">
+            <a class="button go" href="/computer">try it live</a>
+            <a class="button" href="#agents">add the plugin</a>
+          </div>
+        </div>
+        <div class="window term-window">
+          <div class="window-bar">
+            <span>odgra plugin · shop/</span><span>recorded from a real run</span>
+          </div>
+          <pre
+            class="code replay"
+            tabindex="0"
+          ><code><span class="cmd-line" data-tool="run">rm *.csv &amp;&amp; ls</span>
+<span class="out">World 3 (exit 0, 70 ms)</span>
+<span class="out">migrate.py</span>
+<span class="cmd-line" data-tool="rewind"></span>
+<span class="out">Back in world 2 after 165 ms. Files, processes and memory are as they were.</span>
+<span class="cmd-line" data-tool="run">ls</span>
+<span class="out">World 4 (exit 0, 144 ms)</span>
+<span class="out">migrate.py  paid.csv  users.csv</span>
+<span class="cmd-line" data-tool="fork">us · int · eu   check: python3 migrate.py | grep -qx 'total 3300.25'</span>
+<span class="out">Split world 4 into 3 worlds in 4.3 s. 1 passed.</span>
+<span class="out bad">World 5 "us": failed (exit 1, 1343 ms)</span>
+<span class="out bad">World 6 "int": failed (exit 1, 3142 ms)</span>
+<span class="out bad">  ValueError: could not convert string to float: '1.200,50'</span>
+<span class="out ok">World 7 "eu": passed (exit 0, 1295 ms)</span></code></pre>
+        </div>
+      </section>
+
       <section class="why">
         <div class="split-head">
           <div>

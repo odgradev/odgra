@@ -125,3 +125,41 @@ for (const edge of document.querySelectorAll(".field.edge"))
   });
 const end = document.querySelector(".scan.mark");
 if (end) mark(end).catch(() => end.remove());
+
+// A recorded plugin session, typed out again while it is on screen.
+const replay = document.querySelector(".replay");
+if (replay && !still) {
+  for (const n of [...replay.firstChild.childNodes]) if (n.nodeType === 3) n.remove();
+  const lines = [...replay.querySelectorAll("span")],
+    full = lines.map((l) => l.textContent),
+    wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let seen = false,
+    running = false;
+  const play = async () => {
+    running = true;
+    replay.classList.add("playing");
+    while (seen) {
+      lines.forEach((l) => (l.hidden = true));
+      for (const [i, l] of lines.entries()) {
+        l.hidden = false;
+        if (l.classList.contains("cmd-line")) {
+          l.textContent = "";
+          l.classList.add("typing");
+          await wait(500);
+          for (let c = 1; c <= full[i].length; c++) {
+            l.textContent = full[i].slice(0, c);
+            await wait(full[i].length > 30 ? 18 : 45);
+          }
+          await wait(l.dataset.tool === "fork" ? 900 : 350);
+          l.classList.remove("typing");
+        } else await wait(110);
+      }
+      await wait(5000);
+    }
+    running = false;
+  };
+  new IntersectionObserver(([e]) => {
+    seen = e.isIntersecting;
+    if (seen && !running) play();
+  }).observe(replay);
+}
