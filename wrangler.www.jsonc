@@ -1,0 +1,10 @@
+// A tiny worker that redirects www.odgra.dev to odgra.dev.
+// Deploy: npx wrangler deploy -c wrangler.www.jsonc
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "odgra-www",
+  "main": "server/www.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "www.odgra.dev", "custom_domain": true }],
+}

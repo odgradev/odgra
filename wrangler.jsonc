@@ -20,6 +20,7 @@
     { "tag": "v1", "new_sqlite_classes": ["RunRoom", "Hub"] },
     { "tag": "v2", "new_sqlite_classes": ["LinkRoom"] },
   ],
+  "routes": [{ "pattern": "odgra.dev", "custom_domain": true }],
   "observability": { "enabled": true },
   "vars": {
     "CLAUDE_MODEL": "claude-opus-5-5",
