@@ -1,5 +1,5 @@
 // The Odgra globe: a sphere cut into eight worlds, one of them alive. Ray marched in a single
-// WebGL2 fragment shader. Frames are drawn only while something moves.
+// WebGL2 fragment shader and drawn in scan lines. Frames are drawn only while something moves.
 const FRAGMENT = `#version 300 es
 precision highp float;
 out vec4 color;
@@ -61,9 +61,9 @@ vec4 shade(vec2 f) {
   float edge = pow(1. - max(dot(n, -ray), 0.), 5.);
   float lit = max(dot(n, normalize(vec3(-.5, 1., .8))), 0.);
   float light = studio(r);
-  vec3 dark = vec3(.009) + .035 * lit + light * (.14 + .7 * edge) * vec3(.95, .98, 1.);
-  vec3 lime = vec3(.40, .74, .03) * (.3 + .9 * lit) + light * (.06 + .3 * edge);
-  return vec4(mix(dark, lime, h.y) * (.25 + .75 * open), 1.);
+  vec3 dark = vec3(.05) + .09 * lit + light * (.14 + .7 * edge) * vec3(.95, .98, 1.);
+  vec3 kept = vec3(.70, .72, .75) * (.3 + .9 * lit) + light * (.25 + .5 * edge);
+  return vec4(mix(dark, kept, h.y) * (.25 + .75 * open), 1.);
 }
 void main() {
   vec4 sum = vec4(0);
@@ -73,7 +73,10 @@ void main() {
   }
   sum /= 4.;
   vec3 c = sum.rgb * (1. + sum.rgb * .25) / (1. + sum.rgb * .55);
-  color = vec4(pow(c, vec3(1. / 2.2)) * mix(1., sum.a, step(sum.a, .999)), sum.a);
+  // Scan lines: the globe is drawn as rows of light with dark gaps, like the rest of the page.
+  float period = max(4., floor(size / 110.));
+  float on = step(mod(gl_FragCoord.y, period), period * .5);
+  color = vec4(pow(c, vec3(1. / 2.2)) * mix(1., sum.a, step(sum.a, .999)), sum.a) * on;
 }`;
 const VERTEX = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID % 2, gl_VertexID / 2) * 4. - 1., 0, 1); }`;

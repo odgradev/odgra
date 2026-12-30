@@ -24,20 +24,32 @@
     <div class="top">
       <a class="brand" href="/"
         ><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+          <defs>
+            <radialGradient id="glass" cx="0.36" cy="0.3" r="0.78">
+              <stop offset="0" stop-color="#6a6d71" />
+              <stop offset="0.55" stop-color="#3a3c3f" />
+              <stop offset="1" stop-color="#1f2022" />
+            </radialGradient>
+            <linearGradient id="kept" x1="0.15" y1="0.1" x2="0.85" y2="0.95">
+              <stop offset="0" stop-color="#f4f2ed" />
+              <stop offset="0.6" stop-color="#d9d7d1" />
+              <stop offset="1" stop-color="#a9a7a2" />
+            </linearGradient>
+          </defs>
           <mask id="cut">
             <circle cx="32" cy="32" r="31" fill="#fff" />
             <path
               d="M33 1Q15 16 11 44Q32 53 59 41.500Q53 13 33 1ZM11 44Q12 55 18 62M11 44Q4 41 0 35M59 41.500Q58 50 53 57M59 41.500Q63 38 64 35"
               fill="#000"
               stroke="#000"
-              stroke-width="4"
+              stroke-width="3"
               stroke-linejoin="round"
             />
           </mask>
-          <circle cx="32" cy="32" r="31" fill="#17191a" mask="url(#cut)" />
+          <circle cx="32" cy="32" r="31" fill="url(#glass)" mask="url(#cut)" />
           <path
             d="M33 2.500Q16 17 12.500 43Q32 51 57.500 40.500Q51.500 14 33 2.500Z"
-            fill="#a9dd2f"
+            fill="url(#kept)"
           /></svg
         >Odgra</a
       >
@@ -48,43 +60,72 @@
         <a href="/fix">Fix a bug</a>
         <a href="/storm">Worst day</a>
       </nav>
+      <a class="source" href="https://github.com/odgradev/odgra">source on github</a>
     </div>
     <main>
       <section class="hero">
-        <div class="say">
-          <h1>Computers that fork.</h1>
-          <p>
-            A real Linux machine in your browser tab. Split it into copies while it runs, try
-            something different in each, and keep the one that works.
-          </p>
-          <div class="actions">
-            <a class="button go" href="/computer">Open a computer</a>
-            <a class="button" href="#agents">Use it with your agent</a>
+        <p class="eyebrow">//open source · built for agents</p>
+        <h1>
+          <span>computers that fork</span>
+          <span class="far">try every guess, keep one</span>
+        </h1>
+        <div class="hero-foot">
+          <div class="say">
+            <p>
+              A real Linux machine in your browser tab. Split it into copies while it runs, try
+              something different in each, and keep the one that works.
+            </p>
+            <div class="actions">
+              <a class="button go" href="/computer">open a computer</a>
+              <a class="button" href="#agents">use it with your agent</a>
+            </div>
           </div>
-          <p class="fine">
-            No account. The first visit downloads 33 MB, then it runs on your device.
-          </p>
+          <div class="cmd hero-cmd">
+            <code>$ claude plugin marketplace add odgradev/odgra</code>
+            <button class="copy" data-copy="claude plugin marketplace add odgradev/odgra">
+              copy
+            </button>
+          </div>
         </div>
+        <canvas class="field hero-field" aria-hidden="true"></canvas>
+      </section>
+
+      <section class="reveal" aria-label="What Odgra does">
+        <p>
+          <span>agents write code fast.</span>
+          <span>trying it safely did not.</span>
+          <span class="far">odgra splits</span>
+          <span>the computer at every guess</span>
+          <span class="far">and keeps</span>
+          <span>the world that works.</span>
+        </p>
         <div class="globe">
           <canvas
             id="globe"
             role="img"
-            aria-label="A dark globe cut into eight worlds, one of them lime green"
+            aria-label="A globe drawn in scan lines, cut into eight worlds, one of them silver"
           ></canvas>
-          <button id="split" aria-pressed="false">Split it</button>
+          <button id="split" aria-pressed="false">split it</button>
+          <p class="fine">
+            No account. The first visit downloads 33 MB, then it runs on your device.
+          </p>
         </div>
       </section>
 
       <section class="story">
         <div class="lead">
-          <h2>One wrong guess can’t hurt you</h2>
+          <p class="eyebrow">//one wrong guess</p>
+          <h2>can’t hurt you</h2>
           <p>
             This migration does not know how the amounts are written. At <code>pick()</code> the
             computer splits, and each option runs in a machine of its own. A failed
             <code>check()</code> ends that machine and everything it broke.
           </p>
+          <a class="more" href="/alive">run this example</a>
         </div>
-        <pre class="code" tabindex="0"><code>from odgra import pick, check
+        <div class="window">
+          <div class="window-bar"><span>migrate.py</span><span>3 worlds</span></div>
+          <pre class="code" tabindex="0"><code>from odgra import pick, check
 
 read = pick([as_us, as_int, as_eu])
 if read is as_us:
@@ -93,193 +134,259 @@ if read is as_us:
 total = sum(read(p) for p in paid)
 check(abs(total - 3300.25) &lt; 0.001,
       f"total is {total}")</code></pre>
-        <ol class="fates">
-          <li><b>as_us</b><span>Deleted users.csv, total is 8003.22</span><i>gone</i></li>
-          <li><b>as_int</b><span>Total is 83.22</span><i>gone</i></li>
-          <li class="lives">
-            <b>as_eu</b><span>Total is 3300.25, users.csv still there</span><i>kept</i>
-          </li>
-        </ol>
-        <a class="more" href="/alive">Run this example</a>
+          <ol class="fates">
+            <li><b>as_us</b><span>Deleted users.csv, total is 8003.22</span><i>gone</i></li>
+            <li><b>as_int</b><span>Total is 83.22</span><i>gone</i></li>
+            <li class="lives">
+              <b>as_eu</b><span>Total is 3300.25, users.csv still there</span><i>kept</i>
+            </li>
+          </ol>
+        </div>
       </section>
 
-      <section class="uses">
-        <article>
-          <h2>Undo a command</h2>
-          <pre class="shell"><code>/work # rm a.txt
+      <section class="why">
+        <div class="split-head">
+          <div>
+            <p class="eyebrow">//why odgra</p>
+            <h2>undo anything,<br />even a crash</h2>
+          </div>
+          <p>
+            Every step is a world you can go back to, with its files, running programs and memory.
+          </p>
+        </div>
+        <div class="ticks" aria-hidden="true"></div>
+        <ol class="cards">
+          <li>
+            <span class="num">[001]</span>
+            <h3>undo a command</h3>
+            <pre class="shell"><code>/work # rm a.txt
 /work # ls
 <em>undo</em>
 /work # ls
 a.txt</code></pre>
-          <p>
-            Going back restores files, running programs and memory. A Python session gets its
-            variables back too.
-          </p>
-          <a class="more" href="/computer">Open a computer</a>
-        </article>
-        <article>
-          <h2>Continue after a crash</h2>
-          <pre class="shell"><code>ValueError: could not convert
+            <p>
+              Going back restores files, running programs and memory. Python gets its variables
+              back.
+            </p>
+            <a class="more" href="/computer">open a computer</a>
+          </li>
+          <li>
+            <span class="num">[002]</span>
+            <h3>continue after a crash</h3>
+            <pre class="shell"><code>ValueError: could not convert
 string to float: '1,250.75'
 <em>repaired at row 991</em>
 rows 1000 unique 1000</code></pre>
-          <p>
-            The machine freezes at the error. Repairs compete in copies of that moment, and the
-            program carries on from there.
-          </p>
-          <a class="more" href="/alive">Crash a program</a>
-        </article>
-        <article>
-          <h2>Check finished code</h2>
-          <pre class="shell"><code>days_in_month(1900, 2)
+            <p>
+              The machine freezes at the error. Repairs compete in copies, and the program carries
+              on.
+            </p>
+            <a class="more" href="/alive">crash a program</a>
+          </li>
+          <li>
+            <span class="num">[003]</span>
+            <h3>check finished code</h3>
+            <pre class="shell"><code>days_in_month(1900, 2)
 your code   29
 all rivals  28
 <em>1900 was not a leap year</em></code></pre>
-          <p>
-            Your code races versions written without seeing it. You get the exact input where they
-            disagree.
-          </p>
-          <a class="more" href="/check">Check some code</a>
-        </article>
-      </section>
-
-      <section class="story">
-        <div class="lead">
-          <h2>See it fail before it matters</h2>
-          <p>
-            Eight copies of the computer each have a different bad day: power cut, full disk,
-            missing file, 29 February, the year 2038. The program is stopped right after each change
-            it makes to a file, which is where half-written data comes from.
-          </p>
-        </div>
-        <pre class="code" tabindex="0"><code>with open("balances.json", "w") as f:
-    json.dump(balances, f)</code></pre>
-        <ol class="fates">
-          <li><b>Power cut</b><span>balances.json had 46 bytes, now 0</span><i>data lost</i></li>
-          <li><b>Full disk</b><span>balances.json had 46 bytes, now 0</span><i>data lost</i></li>
-          <li class="lives">
-            <b>Leap day</b><span>Same result as on a quiet day</span><i>fine</i>
+            <p>
+              Your code races versions written without seeing it, down to the input where they
+              differ.
+            </p>
+            <a class="more" href="/check">check some code</a>
+          </li>
+          <li>
+            <span class="num">[004]</span>
+            <h3>its worst day</h3>
+            <pre class="shell"><code>power cut   46 → 0 bytes
+full disk   46 → 0 bytes
+<em>leap day    as on a quiet day</em></code></pre>
+            <p>
+              Eight copies each get a bad day: power cut, full disk, missing file, 29 February,
+              2038.
+            </p>
+            <a class="more" href="/storm">run this example</a>
           </li>
         </ol>
-        <a class="more" href="/storm">Run this example</a>
-      </section>
-
-      <section class="agents" id="agents">
-        <div class="lead">
-          <h2>Give your coding agent a spare computer</h2>
-          <p>
-            The plugin runs the same machine inside Node on your own laptop. Your agent can fork it,
-            rewind it, and check its own code. Your project is only written to when it calls
-            <code>keep</code>.
-          </p>
-          <p>
-            Needs Node 22. For Codex, build it from the
-            <a href="https://github.com/odgradev/odgra#use-it-from-a-coding-agent">source</a>.
-          </p>
-        </div>
-        <pre class="shell" tabindex="0"><code>claude plugin marketplace add odgradev/odgra
-claude plugin install odgra@odgra</code></pre>
       </section>
 
       <section class="kit">
-        <div class="lead">
-          <h2>For whole projects</h2>
+        <div class="split-head">
+          <div>
+            <p class="eyebrow">//for whole projects</p>
+            <h2>your project,<br />in worlds that split</h2>
+          </div>
           <p>
-            With the laptop machine the agent gets a real Linux with internet access and apt, in
-            copies of your project that split like the rest. It runs on Windows with WSL 2 and on
-            Linux CI runners.
+            With the laptop machine the agent gets a real Linux with internet access and apt. It
+            runs on Windows with WSL 2 and on Linux CI runners.
           </p>
         </div>
-        <ul>
+        <ol class="cards six">
           <li>
-            <h3>Flaky tests</h3>
+            <span class="num">[001]</span>
+            <h3>flaky tests</h3>
             <p>
               The suite runs many times at once with other seeds and time zones. A failure is traced
               to the clock, to shared state, or to chance.
             </p>
           </li>
           <li>
-            <h3>The update that broke it</h3>
+            <span class="num">[002]</span>
+            <h3>the update that broke it</h3>
             <p>
               Updates are held back in copies, many at a time, until only the one that breaks the
               build is left, or the few that only fail together.
             </p>
           </li>
           <li>
-            <h3>What an install does</h3>
+            <span class="num">[003]</span>
+            <h3>what an install does</h3>
             <p>
               Packages install in a throwaway copy with fake keys planted. You see which were
               opened, what ran, and which hosts were reached.
             </p>
           </li>
           <li>
-            <h3>Upgrades that pass</h3>
+            <span class="num">[004]</span>
+            <h3>upgrades that pass</h3>
             <p>
               Vulnerable packages are fixed in separate copies, exploited holes first, and only
               versions that pass your tests are kept. Node and Python move up the same way.
             </p>
           </li>
           <li>
-            <h3>A crash becomes a test</h3>
+            <span class="num">[005]</span>
+            <h3>a crash becomes a test</h3>
             <p>
               A Sentry event turns into a test that calls the crashing function with the values it
               was given. Python for now.
             </p>
           </li>
           <li>
-            <h3>In CI</h3>
+            <span class="num">[006]</span>
+            <h3>in ci</h3>
             <p>
               A GitHub Action fails the job on a flaky test, a breaking update or a dangerous
               install, and writes the report to the job summary.
             </p>
           </li>
-        </ul>
+        </ol>
         <p class="langs">
-          npm, pip, Cargo, Go modules, Bundler and Composer. pytest, unittest, node:test, jest,
-          vitest, go test, cargo test, RSpec, Minitest and PHPUnit.
+          npm · pip · cargo · go modules · bundler · composer — pytest · unittest · node:test · jest
+          · vitest · go test · cargo test · rspec · minitest · phpunit
         </p>
       </section>
 
-      <section class="facts">
-        <h2>What it is, and what it isn’t</h2>
+      <canvas class="field edge" aria-hidden="true"></canvas>
+      <section class="measured">
+        <p class="eyebrow">//measured</p>
+        <h2>going back one step</h2>
+        <p class="big" aria-label="about 0.2 seconds">0.2 s</p>
         <dl>
           <div>
-            <dt>Inside</dt>
+            <dt>checkpoint</dt>
+            <dd>2 to 6 MB for a 91 MB machine</dd>
+          </div>
+          <div>
+            <dt>first visit</dt>
+            <dd>33 MB download</dd>
+          </div>
+          <div>
+            <dt>five queens, nested pick()</dt>
+            <dd>85 worlds in 5.1 s</dd>
+          </div>
+          <div>
+            <dt>code checker, 18 planted bugs</dt>
+            <dd>18 found, 0 correct solutions blamed</dd>
+          </div>
+        </dl>
+        <p class="fine">
+          One Windows 11 laptop, headless Chrome and Node 22. Your numbers will differ. The checker
+          tasks were written for this project; they are not a public benchmark.
+        </p>
+      </section>
+
+      <section class="agents" id="agents">
+        <div class="lead">
+          <p class="eyebrow">//for agents</p>
+          <h2>give your coding agent a spare computer</h2>
+          <p>
+            The plugin runs the same machine inside Node on your own laptop. Your agent can fork it,
+            rewind it, and check its own code. Your project is only written to when it calls
+            <code>keep</code>.
+          </p>
+          <p class="fine">
+            Claude Code, Node 22. For Codex, build it from the
+            <a href="https://github.com/odgradev/odgra#use-it-from-a-coding-agent">source</a>.
+          </p>
+        </div>
+        <div class="commands">
+          <div class="cmd">
+            <code>$ claude plugin marketplace add odgradev/odgra</code>
+            <button class="copy" data-copy="claude plugin marketplace add odgradev/odgra">
+              copy
+            </button>
+          </div>
+          <div class="cmd">
+            <code>$ claude plugin install odgra@odgra</code>
+            <button class="copy" data-copy="claude plugin install odgra@odgra">copy</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="facts">
+        <p class="eyebrow">//what it is, and what it isn’t</p>
+        <dl>
+          <div>
+            <dt>inside</dt>
             <dd>
               Alpine Linux with kernel 7.3, Python 3.14 and busybox, on an x86 emulator compiled to
               WebAssembly.
             </dd>
           </div>
           <div>
-            <dt>A fork</dt>
+            <dt>a fork</dt>
             <dd>
               About 0.2 seconds on the laptop it was built on. Most checkpoints take 2 to 6 MB,
               because only changed memory pages are stored.
             </dd>
           </div>
           <div>
-            <dt>A link</dt>
+            <dt>a link</dt>
             <dd>
               Encrypted before upload. The key stays behind the # and never reaches the server.
             </dd>
           </div>
           <div>
-            <dt>Not inside</dt>
+            <dt>not inside</dt>
             <dd>
               In the browser: no internet, git, Node or pip packages. It is an emulator, so heavy
               builds are slow. The laptop machine has all of that.
             </dd>
           </div>
           <div>
-            <dt>A clean check</dt>
+            <dt>a clean check</dt>
             <dd>Evidence, not proof.</dd>
           </div>
         </dl>
       </section>
     </main>
-    <footer>
-      <span>Odgra</span>
-      <a href="https://github.com/odgradev/odgra">Source on GitHub</a>
+    <canvas class="field edge" aria-hidden="true"></canvas>
+    <footer class="end">
+      <div class="end-top">
+        <p>try every guess.<br />keep one.</p>
+        <nav aria-label="Pages">
+          <a href="/computer">computer</a>
+          <a href="/alive">keep it running</a>
+          <a href="/check">check code</a>
+          <a href="/fix">fix a bug</a>
+          <a href="/storm">worst day</a>
+          <a href="https://github.com/odgradev/odgra">source on github</a>
+        </nav>
+      </div>
+      <canvas class="scan mark" aria-hidden="true"></canvas>
+      <div class="end-foot"><span>odgra</span><span>MIT license</span></div>
     </footer>
 
     <script type="module" src="/home.js"></script>

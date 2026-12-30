@@ -3,7 +3,7 @@ description: Fork the CI runner into many Linux worlds to find flaky tests, the 
 author: odgradev
 branding:
   icon: git-branch
-  color: green
+  color: gray-dark
 
 inputs:
   task:

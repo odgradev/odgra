@@ -28,6 +28,7 @@ const frame = ({ path, title, description, body, head = "", script }) => `<!doct
       <nav aria-label="Tools">
         ${TOOLS.map(([href, name]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${name}</a>`).join("\n        ")}
       </nav>
+      <a class="source" href="https://github.com/odgradev/odgra">source on github</a>
     </div>
     ${body}
     ${script ? `<script type="module" src="${script}"></script>` : ""}
