@@ -481,7 +481,7 @@ export async function hosts(env, list, opts) {
         a.has("URLSCAN_API_KEY") &&
         a
           .once("urlscan", h, 12 * HOUR, async () => {
-            // The free plan cannot search by verdict, so the newest scans are read instead.
+            // The key cannot search by verdict, so the newest scans are read instead.
             const q = encodeURIComponent(`task.domain:"${h}"`);
             const r = await call(a.f, `https://urlscan.io/api/v1/search/?q=${q}&size=10`, {
               headers: { "API-Key": a.env.URLSCAN_API_KEY },

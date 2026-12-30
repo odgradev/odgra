@@ -1,4 +1,4 @@
-// What is publicly known about packages. Three free services, no account:
+// What is publicly known about packages. Three public services, no account:
 //   OSV.dev   which versions have known vulnerabilities or are malware
 //   deps.dev  which versions exist, when they came out, what they pull in
 //   EPSS      how likely a vulnerability is to be attacked in the next 30 days

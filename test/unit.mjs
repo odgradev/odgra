@@ -64,7 +64,7 @@ assert.equal(calls.length, 2);
 // fallback order; the paid one is skipped once the budget is spent and its cost is counted
 assert.deepEqual(
   PROVIDERS.map((p) => p.id),
-  ["gemini", "cerebras", "openrouter", "nvidia", "groq"],
+  ["mistral", "gemini", "cerebras", "openrouter", "nvidia", "groq"],
 );
 const keys = Object.fromEntries(PROVIDERS.map((p) => [p.key, "k"])),
   hosts = [],
@@ -86,7 +86,12 @@ const viaOR = await ideas(keys, q, down, { left: () => true, add: (x) => (spent 
 assert.equal(viaOR.provider, "openrouter");
 assert.equal(viaOR.usd, 0.004);
 assert.equal(spent, 0.004);
-assert.deepEqual(hosts, ["generativelanguage.googleapis.com", "api.cerebras.ai", "openrouter.ai"]);
+assert.deepEqual(hosts, [
+  "api.mistral.ai",
+  "generativelanguage.googleapis.com",
+  "api.cerebras.ai",
+  "openrouter.ai",
+]);
 hosts.length = 0;
 await assert.rejects(
   ideas(keys, q, down, { left: () => false, add: () => {} }),

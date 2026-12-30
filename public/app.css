@@ -520,3 +520,11 @@ tr:last-child td {
     flex-wrap: wrap;
   }
 }
+.fine {
+  margin: 10px 0 0;
+  color: var(--soft);
+  font-size: 14px;
+}
+#out .n.hurt > summary > b {
+  color: var(--ink);
+}

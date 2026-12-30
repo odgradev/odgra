@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Audit | Odgra</title>
+    <meta
+      name="description"
+      content="Check packages, hosts and leaked keys against fifteen security sources at once: known holes, attacks in the wild, public exploits and malware."
+    />
+    <meta name="theme-color" content="#050505" />
+    <link rel="canonical" href="https://odgra.dev/audit" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Odgra" />
+    <meta property="og:url" content="https://odgra.dev/audit" />
+    <meta property="og:title" content="Audit | Odgra" />
+    <meta
+      property="og:description"
+      content="Check packages, hosts and leaked keys against fifteen security sources at once: known holes, attacks in the wild, public exploits and malware."
+    />
+    <meta property="og:image" content="https://odgra.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Odgra: computers that fork. Try every guess, keep one."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="/fonts/schibsted-grotesk.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="top">
+      <a class="brand" href="/"
+        ><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+          <defs>
+            <radialGradient id="glass" cx="0.36" cy="0.3" r="0.78">
+              <stop offset="0" stop-color="#6a6d71" />
+              <stop offset="0.55" stop-color="#3a3c3f" />
+              <stop offset="1" stop-color="#1f2022" />
+            </radialGradient>
+            <linearGradient id="kept" x1="0.15" y1="0.1" x2="0.85" y2="0.95">
+              <stop offset="0" stop-color="#f4f2ed" />
+              <stop offset="0.6" stop-color="#d9d7d1" />
+              <stop offset="1" stop-color="#a9a7a2" />
+            </linearGradient>
+          </defs>
+          <mask id="cut">
+            <circle cx="32" cy="32" r="31" fill="#fff" />
+            <path
+              d="M33 1Q15 16 11 44Q32 53 59 41.500Q53 13 33 1ZM11 44Q12 55 18 62M11 44Q4 41 0 35M59 41.500Q58 50 53 57M59 41.500Q63 38 64 35"
+              fill="#000"
+              stroke="#000"
+              stroke-width="3"
+              stroke-linejoin="round"
+            />
+          </mask>
+          <circle cx="32" cy="32" r="31" fill="url(#glass)" mask="url(#cut)" />
+          <path
+            d="M33 2.500Q16 17 12.500 43Q32 51 57.500 40.500Q51.500 14 33 2.500Z"
+            fill="url(#kept)"
+          /></svg
+        >Odgra</a
+      >
+      <nav aria-label="Tools">
+        <a href="/computer">Computer</a>
+        <a href="/alive">Keep it running</a>
+        <a href="/check">Check code</a>
+        <a href="/fix">Fix a bug</a>
+        <a href="/storm">Worst day</a>
+        <a href="/audit" aria-current="page">Audit</a>
+      </nav>
+      <a class="source" href="https://github.com/odgradev/odgra">source on github</a>
+    </div>
+    <main class="tool">
+      <header>
+        <h1>Ask the whole security world</h1>
+        <p>
+          Paste a package.json, a requirements.txt, a list of hosts or a file that might hold keys.
+          Fifteen sources answer at once, and you see only what they can back up.
+        </p>
+      </header>
+      <div class="bar">
+        <select id="mode" aria-label="What to check">
+          <option value="packages">Packages</option>
+          <option value="hosts">Hosts</option>
+          <option value="secrets">Leaked keys</option></select
+        ><select id="ex" aria-label="Example"></select
+        ><button class="go" id="run">Check it</button><span id="st" role="status">Loading</span>
+      </div>
+      <div class="work">
+        <section>
+          <label for="src" id="sn"
+            >package.json, package-lock.json, requirements.txt, or one name@version per line</label
+          ><textarea id="src" class="tall" spellcheck="false"></textarea>
+          <p class="fine" id="note"></p>
+        </section>
+        <section>
+          <h2>Report</h2>
+          <div id="sum"></div>
+          <div id="out"><p class="empty">What the sources know appears here, worst first.</p></div>
+          <p class="fine" id="srcs"></p>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/audit.js"></script>
+  </body>
+</html>

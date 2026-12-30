@@ -230,6 +230,73 @@ export function terminal(box, og, o, st = () => {}) {
     };
     go.onclick = () => run();
   };
+  const split = el("button", "Split into 3");
+  split.onclick = () => {
+    const b = el("div", undefined, "box"),
+      ways = [
+        "rm -rf /work/* && ls -la /work",
+        "echo kept > /work/note.txt && cat /work/note.txt",
+        "python3 -c 'import sys; print(sys.version)'",
+      ].map((v, n) => {
+        const q = el("input", undefined, "url");
+        q.value = v;
+        q.autocomplete = "off";
+        q.spellcheck = false;
+        q.setAttribute("aria-label", `Command for copy ${n + 1}`);
+        return q;
+      }),
+      go = el("button", "Run all three at once", "go"),
+      no = el("button", "Cancel"),
+      say = el("div");
+    b.append(
+      el("b", "Three copies of this exact moment, one command each"),
+      ...ways,
+      go,
+      " ",
+      no,
+      say,
+    );
+    found.replaceChildren(b);
+    ways[0].focus();
+    no.onclick = () => found.replaceChildren();
+    go.onclick = async () => {
+      go.disabled = true;
+      const t = performance.now();
+      say.replaceChildren(el("p", "Splitting the computer"));
+      try {
+        const cmds = ways.map((q) => q.value.trim()).filter(Boolean),
+          r = await c.split(cmds),
+          ms = Math.round(performance.now() - t);
+        say.replaceChildren(
+          el(
+            "p",
+            `${r.length} copies ran side by side in ${ms} ms. Your computer was not touched.`,
+          ),
+          ...r.map((x) => {
+            const d = el("div", undefined, "n" + (x.error || x.code ? "" : " survived"));
+            d.style.display = "block";
+            const top = el("div");
+            top.append(
+              el("b", x.cmd),
+              el("span", x.error ? " could not run" : `  exit ${x.code}, ${x.ms} ms`),
+            );
+            const keep = el("button", "Run this one in my computer");
+            keep.onclick = () => {
+              found.replaceChildren();
+              safe(c.exec(x.cmd));
+              i.focus();
+            };
+            d.append(top, el("pre", (x.error || x.out || "(no output)").trim().slice(-1200)));
+            if (!x.error) d.append(keep);
+            return d;
+          }),
+        );
+      } catch (e) {
+        say.replaceChildren(el("p", "Error: " + e.message));
+      }
+      go.disabled = false;
+    };
+  };
   const close = () => {
     c.close();
     box.replaceChildren();
@@ -238,6 +305,7 @@ export function terminal(box, og, o, st = () => {}) {
   bar.append(
     undo,
     stop,
+    split,
     find,
     join,
     ...(o.fixed ? [] : [x]),

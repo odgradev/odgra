@@ -1,6 +1,6 @@
 // Shows web servers running in worlds. All worlds share one address: /?odgra_world=N picks a world and a
 // cookie keeps it, so two versions of a site can be opened side by side. With NGROK_AUTHTOKEN the address
-// is also public through ngrok, whose free plan has one address per account.
+// is also public through ngrok, which gives one address per account.
 import http from "node:http";
 import net from "node:net";
 import { need } from "./extras.mjs";

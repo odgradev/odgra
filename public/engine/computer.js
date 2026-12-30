@@ -149,6 +149,22 @@ export class Computer extends EventTarget {
       free();
     }
   }
+  // Splits the computer: each command runs at the same time in its own copy of this step. The computer itself
+  // is not touched. Copies of a step where a program owns the terminal cannot be asked.
+  split(cmds) {
+    return this.lock(async () => {
+      const s = await this.keep();
+      return Promise.all(
+        cmds.map((cmd) => {
+          const t = performance.now();
+          return this.visit(s, async (w) => {
+            const r = await w.call("sh", { cmd: `(${cmd}\n) </dev/null 2>&1`, ms: 60000 });
+            return { cmd, code: r.code, out: r.out, ms: Math.round(performance.now() - t) };
+          }).catch((e) => ({ cmd, error: e.message }));
+        }),
+      );
+    });
+  }
   // Which command broke it? Runs a check in copies of earlier steps. The computer itself is not touched.
   blame(cmd) {
     return this.lock(async () => {

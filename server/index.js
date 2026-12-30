@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { ideas, available } from "./ideas.js";
 import { rivals, signatures } from "./rivals.js";
+import { known } from "./audit.js";
 import * as intel from "../plugin/server/intel.mjs";
 // Intel answers are kept in the edge cache, so the free quotas of the sources last.
 const edge = () => {
@@ -18,7 +19,7 @@ const edge = () => {
     },
   };
 };
-// Calls a day to each keyed source, kept under its free plan. QUOTA_<SOURCE> in the settings changes one.
+// Calls a day to each keyed source, kept under what its key allows. QUOTA_<SOURCE> in the settings changes one.
 const QUOTA = {
   socket: 2, // 100 of its quota units a call
   virustotal: 450,
@@ -95,7 +96,11 @@ export default {
         return json({
           ok: true,
           ai: available(env),
-          intel: intel.SOURCES.filter((s) => !s.key || env[s.key]).map((s) => s.id),
+          intel: [
+            ...intel.SOURCES.filter((s) => !s.key || env[s.key]).map((s) => s.id),
+            "osv",
+            "epss",
+          ],
         });
       if (p[1] === "intel" && p.length === 3) {
         // The plugin asks here, so the keys of the intel sources stay on the server.
@@ -112,7 +117,14 @@ export default {
               ),
           };
         let r;
-        if (kind === "vulns" && list(b.ids, 60) && b.ids.every((x) => typeof x === "string"))
+        if (
+          kind === "osv" &&
+          ["npm", "pip"].includes(b.kind) &&
+          list(b.packages, 60) &&
+          b.packages.every((x) => typeof x?.name === "string" && typeof x?.version === "string")
+        )
+          r = () => known(b.kind, b.packages);
+        else if (kind === "vulns" && list(b.ids, 60) && b.ids.every((x) => typeof x === "string"))
           r = () => intel.vulns(env, b.ids, opts);
         else if (
           kind === "packages" &&

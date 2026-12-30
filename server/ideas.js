@@ -93,6 +93,13 @@ export async function ask(env, { system, content, schema, read, onText }, fetche
 // Fallbacks after Claude, in order. All speak the OpenAI chat format. paid: the call costs money, so it counts toward the daily budget.
 export const PROVIDERS = [
   {
+    // A model made for code, so it comes right after Claude.
+    id: "mistral",
+    key: "MISTRAL_API_KEY",
+    url: "https://api.mistral.ai/v1/chat/completions",
+    model: (e) => e.MISTRAL_MODEL || "codestral-latest",
+  },
+  {
     id: "gemini",
     key: "GEMINI_API_KEY",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",

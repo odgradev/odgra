@@ -133,6 +133,8 @@ if (replay && !still) {
   const lines = [...replay.querySelectorAll("span")],
     full = lines.map((l) => l.textContent),
     wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  replay.classList.add("playing");
+  lines.forEach((l) => (l.hidden = true));
   let seen = false,
     running = false;
   const play = async () => {
@@ -163,3 +165,14 @@ if (replay && !still) {
     if (seen && !running) play();
   }).observe(replay);
 }
+
+// What the server can reach right now, asked on every visit.
+const live = document.getElementById("live");
+fetch("/api/health")
+  .then((r) => (r.ok ? r.json() : null))
+  .then((h) => {
+    if (!h?.ok) return;
+    live.textContent = `${h.ai.length} models and ${h.intel.length} security sources online`;
+    live.hidden = false;
+  })
+  .catch(() => {});

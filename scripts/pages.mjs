@@ -8,6 +8,7 @@ const TOOLS = [
   ["/check", "Check code"],
   ["/fix", "Fix a bug"],
   ["/storm", "Worst day"],
+  ["/audit", "Audit"],
 ];
 const frame = ({ path, title, description, body, head = "", script }) => `<!doctype html>
 <html lang="en">
@@ -16,7 +17,18 @@ const frame = ({ path, title, description, body, head = "", script }) => `<!doct
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title}</title>
     <meta name="description" content="${description}" />
-    <meta name="theme-color" content="#e4e6e0" />
+    <meta name="theme-color" content="#050505" />
+    ${path ? `<link rel="canonical" href="https://odgra.dev${path}" />` : `<meta name="robots" content="noindex" />`}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Odgra" />
+    <meta property="og:url" content="https://odgra.dev${path}" />
+    <meta property="og:title" content="${title}" />
+    <meta property="og:description" content="${description}" />
+    <meta property="og:image" content="https://odgra.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Odgra: computers that fork. Try every guess, keep one." />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/app.css" />
@@ -131,6 +143,23 @@ const pages = {
         <section><h2>Eight bad days</h2><div id="sum"></div><div id="days"></div></section>`,
     }),
     script: "/storm.js",
+  }),
+  "audit.html": frame({
+    path: "/audit",
+    title: "Audit | Odgra",
+    description:
+      "Check packages, hosts and leaked keys against fifteen security sources at once: known holes, attacks in the wild, public exploits and malware.",
+    body: tool({
+      heading: "Ask the whole security world",
+      text: "Paste a package.json, a requirements.txt, a list of hosts or a file that might hold keys. Fifteen sources answer at once, and you see only what they can back up.",
+      bar: `<select id="mode" aria-label="What to check"><option value="packages">Packages</option><option value="hosts">Hosts</option><option value="secrets">Leaked keys</option></select><select id="ex" aria-label="Example"></select><button class="go" id="run">Check it</button>`,
+      work: `<section>
+          <label for="src" id="sn">package.json, package-lock.json, requirements.txt, or one name@version per line</label><textarea id="src" class="tall" spellcheck="false"></textarea>
+          <p class="fine" id="note"></p>
+        </section>
+        <section><h2>Report</h2><div id="sum"></div><div id="out"><p class="empty">What the sources know appears here, worst first.</p></div><p class="fine" id="srcs"></p></section>`,
+    }),
+    script: "/audit.js",
   }),
   "404.html": frame({
     path: "",
