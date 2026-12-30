@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { ideas, available } from "./ideas.js";
+import { ideas, available, cap } from "./ideas.js";
 import { rivals, signatures } from "./rivals.js";
 import * as intel from "../plugin/server/intel.mjs";
 // Intel answers are kept in the edge cache, so the free quotas of the sources last.
@@ -19,6 +19,7 @@ const edge = () => {
   };
 };
 // Calls a day to each keyed source, kept under its free plan. QUOTA_<SOURCE> in the settings changes one.
+// Sources without a key are public and cached, but still get a ceiling so a flood cannot hammer them.
 const QUOTA = {
   socket: 2, // 100 of its quota units a call
   virustotal: 450,
@@ -26,6 +27,15 @@ const QUOTA = {
   gitguardian: 300,
   abuseipdb: 900,
   vulners: 500,
+  nvd: 3000,
+  otx: 2000,
+  malwarebazaar: 1000,
+  threatfox: 1000,
+  urlhaus: 1000,
+  "cisa-kev": 2000,
+  "deps.dev": 5000,
+  scorecard: 5000,
+  registry: 20000,
 };
 const list = (x, max) => Array.isArray(x) && x.length > 0 && x.length <= max;
 const json = (o, status = 200) =>
@@ -105,10 +115,9 @@ export default {
           opts = {
             cache: edge(),
             allow: (src) =>
-              !(src in QUOTA) ||
               hub.spend(
                 "source:" + src,
-                +env["QUOTA_" + src.toUpperCase().replace(/\W/g, "_")] || QUOTA[src],
+                +env["QUOTA_" + src.toUpperCase().replace(/\W/g, "_")] || QUOTA[src] || 1000,
               ),
           };
         let r;
@@ -197,7 +206,11 @@ export default {
           !(await hub.spend("ai", +env.AI_PER_DAY))
         )
           return oops(429, "daily AI limit reached");
-        const budget = { left: () => hub.budget(+env.CLAUDE_USD_PER_DAY), add: (x) => hub.paid(x) };
+        const budget = {
+          left: () => hub.budget(+env.CLAUDE_USD_PER_DAY),
+          add: (x) => hub.paid(x),
+          may: (id) => hub.spend("model:" + id, cap(env, id)),
+        };
         try {
           return json(await rivals(env, b, undefined, budget));
         } catch (e) {
@@ -291,7 +304,11 @@ export default {
             instruction: typeof b.instruction === "string" ? b.instruction : "",
             n,
           },
-          budget = { left: () => hub.budget(+env.CLAUDE_USD_PER_DAY), add: (x) => hub.paid(x) };
+          budget = {
+            left: () => hub.budget(+env.CLAUDE_USD_PER_DAY),
+            add: (x) => hub.paid(x),
+            may: (id) => hub.spend("model:" + id, cap(env, id)),
+          };
         if (b.stream !== true) return json(await ideas(env, q, undefined, budget));
         // One JSON object per line: { idea } for each proposal, then { end } or { error }.
         const { readable, writable } = new TransformStream(),

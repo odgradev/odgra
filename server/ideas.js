@@ -126,6 +126,16 @@ export const PROVIDERS = [
     model: (e) => e.GROQ_MODEL || "openai/gpt-oss-120b",
   },
 ];
+// Calls a day to each model, kept under its free plan (Claude: what the credit should cover). CAP_<ID> in the settings changes one.
+export const CAPS = {
+  claude: 400,
+  gemini: 200,
+  cerebras: 120,
+  openrouter: 100,
+  nvidia: 100,
+  groq: 40,
+};
+export const cap = (env, id) => +env["CAP_" + id.toUpperCase()] || CAPS[id] || 100;
 export const available = (env) => [
   ...(env.ANTHROPIC_API_KEY ? ["claude"] : []),
   ...PROVIDERS.filter((p) => env[p.key]).map((p) => p.id),
@@ -139,8 +149,10 @@ export async function chain(
   budget,
 ) {
   const errors = [];
+  const may = async (id) => !budget?.may || (await budget.may(id));
   if (env.ANTHROPIC_API_KEY) {
     if (budget && !(await budget.left())) errors.push("claude: daily budget reached");
+    else if (!(await may("claude"))) errors.push("claude: daily calls used up");
     else
       try {
         const o = await ask(env, { system, content, schema, read, onText }, fetcher);
@@ -161,6 +173,10 @@ export async function chain(
       continue;
     }
     for (let i = 0; i < 2; i++) {
+      if (!(await may(p.id))) {
+        errors.push(`${p.id}: daily calls used up`);
+        break;
+      }
       const t = Date.now(),
         model = p.model(env);
       try {
