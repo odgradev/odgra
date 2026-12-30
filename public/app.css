@@ -459,7 +459,7 @@ tr:last-child td {
     animation: none !important;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 480px) {
   .top nav {
     flex-wrap: wrap;
   }

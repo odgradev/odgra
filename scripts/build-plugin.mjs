@@ -1,5 +1,9 @@
 // Assembles the installable plugin for Claude Code and Codex in build/plugin. Uploads nothing.
+// npm run plugin:release also zips it and updates .claude-plugin/marketplace.json.
 import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 const OUT = "build/plugin/";
 const PLUGIN = OUT + "plugins/odgra/";
 const ENGINE = [
@@ -18,7 +22,7 @@ const ENGINE = [
 const EMULATOR = ["libv86.mjs", "v86.wasm", "seabios.bin", "vgabios.bin", "LICENSE-v86.txt"];
 const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const description =
-  "A private Linux computer your agent can split, rewind and compare. It also checks finished Python code.";
+  "A private Linux computer your agent can split, rewind and compare. It checks finished code, finds flaky tests and the update that broke a build, and watches what package installs do.";
 
 const json = (file, value) => {
   fs.mkdirSync(file.replace(/[^/]*$/, ""), { recursive: true });
@@ -98,3 +102,31 @@ const base = JSON.parse(fs.readFileSync("public/vm/base.json", "utf8"));
 for (const f of ["base.json", `base-${base.id}.json`, ...base.parts, ...EMULATOR])
   copy("public/vm/" + f, "engine-root/vm/" + f);
 console.log("plugin ready in", OUT, "with VM", base.id);
+
+// With --release: zip the plugin for a GitHub release, and point the marketplace at the
+// repository root to it, so `claude plugin marketplace add odgradev/odgra` installs it.
+if (process.argv.includes("--release")) {
+  const zip = path.resolve(`build/odgra-plugin-${version}.zip`),
+    names = fs.readdirSync(PLUGIN);
+  fs.rmSync(zip, { force: true });
+  const made =
+    process.platform === "linux"
+      ? spawnSync("zip", ["-qrX", zip, ...names], { cwd: PLUGIN, stdio: "inherit" })
+      : // bsdtar writes zip files; on Windows the one in System32, not one from Git or MSYS.
+        spawnSync(
+          process.platform === "win32" ? `${process.env.SystemRoot}\\System32\\tar.exe` : "tar",
+          ["-a", "-cf", path.relative(PLUGIN, zip), ...names],
+          { cwd: PLUGIN, stdio: "inherit" },
+        );
+  if (made.status !== 0) throw Error("could not make " + zip);
+  const sha256 = createHash("sha256").update(fs.readFileSync(zip)).digest("hex"),
+    url = `https://github.com/odgradev/odgra/releases/download/v${version}/odgra-plugin-${version}.zip`;
+  json(".claude-plugin/marketplace.json", {
+    name: "odgra",
+    owner: { name: "Odgra" },
+    description,
+    plugins: [{ name: "odgra", description, version, source: { source: "archive", url, sha256 } }],
+  });
+  console.log(`${zip}: ${(fs.statSync(zip).size / 2 ** 20).toFixed(1)} MB, sha256 ${sha256}`);
+  console.log(`upload it as an asset of the release v${version}`);
+}

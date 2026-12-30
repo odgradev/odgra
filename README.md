@@ -94,7 +94,16 @@ The computer and undo work without any key. Repairs and rival versions come from
 
 ## Use it from a coding agent
 
-`npm run setup` also builds a plugin for Claude Code and Codex. It runs the same engine inside Node, on your machine, with no Docker.
+The plugin runs the same engine inside Node, on your machine, with no Docker. For Claude Code:
+
+```sh
+claude plugin marketplace add odgradev/odgra
+claude plugin install odgra@odgra
+```
+
+The marketplace in [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) points to a zip of the built plugin, with the Linux image, attached to a GitHub release and checked by its SHA-256. `npm run plugin:release` makes the zip and updates the file.
+
+From a clone, `npm run setup` builds the plugin for Claude Code and Codex in `build/plugin`:
 
 ```sh
 claude plugin marketplace add ./build/plugin
@@ -128,7 +137,7 @@ The same tasks run in CI. The runner becomes the laptop machine itself: with `OD
 - uses: actions/checkout@v4
 - uses: odgradev/odgra@main
   with:
-    task: flaky              # or culprit, or audit
+    task: flaky # or culprit, or audit
     command: npm test
     runs: 16
 ```

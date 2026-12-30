@@ -1,0 +1,19 @@
+{
+  "name": "odgra",
+  "owner": {
+    "name": "Odgra"
+  },
+  "description": "A private Linux computer your agent can split, rewind and compare. It checks finished code, finds flaky tests and the update that broke a build, and watches what package installs do.",
+  "plugins": [
+    {
+      "name": "odgra",
+      "description": "A private Linux computer your agent can split, rewind and compare. It checks finished code, finds flaky tests and the update that broke a build, and watches what package installs do.",
+      "version": "0.1.0",
+      "source": {
+        "source": "archive",
+        "url": "https://github.com/odgradev/odgra/releases/download/v0.1.0/odgra-plugin-0.1.0.zip",
+        "sha256": "819796098ea2be6b4d5f27a67f8ed29895a36ddf76815e1d87bef863393a8294"
+      }
+    }
+  ]
+}

@@ -117,15 +117,71 @@ all rivals  28
         rewind it, and check its own code. Your project is only written to when it calls
         <code>keep</code>.
       </p>
-      <p>Works with Claude Code and Codex. Needs Node 22.</p>
+      <p>
+        Needs Node 22. For Codex, build it from the
+        <a href="https://github.com/odgradev/odgra#use-it-from-a-coding-agent">source</a>.
+      </p>
     </div>
-    <pre class="shell" tabindex="0"><code>git clone https://github.com/odgradev/odgra
-cd odgra
-npm install
-npm run setup
-
-claude plugin marketplace add ./build/plugin
+    <pre class="shell" tabindex="0"><code>claude plugin marketplace add odgradev/odgra
 claude plugin install odgra@odgra</code></pre>
+  </section>
+
+  <section class="kit">
+    <div class="lead">
+      <h2>For whole projects</h2>
+      <p>
+        With the laptop machine the agent gets a real Linux with internet access and apt, in copies of your project that split like the rest. It runs on Windows with WSL 2
+        and on Linux CI runners.
+      </p>
+    </div>
+    <ul>
+      <li>
+        <h3>Flaky tests</h3>
+        <p>
+          The suite runs many times at once with other seeds and time zones. A failure is traced to
+          the clock, to shared state, or to chance.
+        </p>
+      </li>
+      <li>
+        <h3>The update that broke it</h3>
+        <p>
+          Updates are held back in copies, many at a time, until only the one that breaks the build
+          is left, or the few that only fail together.
+        </p>
+      </li>
+      <li>
+        <h3>What an install does</h3>
+        <p>
+          Packages install in a throwaway copy with fake keys planted. You see which were opened,
+          what ran, and which hosts were reached.
+        </p>
+      </li>
+      <li>
+        <h3>Upgrades that pass</h3>
+        <p>
+          Vulnerable packages are fixed in separate copies, exploited holes first, and only versions
+          that pass your tests are kept. Node and Python move up the same way.
+        </p>
+      </li>
+      <li>
+        <h3>A crash becomes a test</h3>
+        <p>
+          A Sentry event turns into a test that calls the crashing function with the values it was
+          given. Python for now.
+        </p>
+      </li>
+      <li>
+        <h3>In CI</h3>
+        <p>
+          A GitHub Action fails the job on a flaky test, a breaking update or a dangerous install,
+          and writes the report to the job summary.
+        </p>
+      </li>
+    </ul>
+    <p class="langs">
+      npm, pip, Cargo, Go modules, Bundler and Composer. pytest, unittest, node:test, jest, vitest,
+      go test, cargo test, RSpec, Minitest and PHPUnit.
+    </p>
   </section>
 
   <section class="facts">
@@ -152,7 +208,8 @@ claude plugin install odgra@odgra</code></pre>
       <div>
         <dt>Not inside</dt>
         <dd>
-          No internet, git, Node or pip packages. It is an emulator, so heavy builds are slow.
+          In the browser: no internet, git, Node or pip packages. It is an emulator, so heavy
+          builds are slow. The laptop machine has all of that.
         </dd>
       </div>
       <div>
