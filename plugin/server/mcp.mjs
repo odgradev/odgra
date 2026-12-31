@@ -397,7 +397,7 @@ createInterface({ input: process.stdin })
           ? m.params.protocolVersion
           : VERS[0],
         capabilities: { tools: {} },
-        serverInfo: { name: "odgra", version: "0.1.0" },
+        serverInfo: { name: "odgra", version: "0.1.1" },
         instructions:
           "Odgra is a private Linux computer that can be split, rewound, compared and joined again. Nothing in it touches the real project until keep is called with save.",
       });
