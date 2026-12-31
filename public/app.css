@@ -155,6 +155,61 @@ textarea,
   color: var(--accent);
 }
 
+.menu {
+  display: none;
+}
+.menu summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--edge);
+  font: 14px var(--mono);
+  list-style: none;
+  cursor: pointer;
+}
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+.menu summary::after {
+  content: "\00a0+";
+  color: var(--soft);
+}
+.menu[open] summary {
+  border-color: var(--accent);
+}
+.menu[open] summary::after {
+  content: "\00a0\2212";
+}
+.menu nav {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  display: grid;
+  margin: 0;
+  padding: 8px clamp(16px, 4vw, 48px) 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--ground);
+  font: 16px var(--mono);
+}
+.menu nav a {
+  min-height: 48px;
+  border-bottom: 1px solid var(--line);
+  text-transform: lowercase;
+}
+.menu nav a:last-child {
+  border-bottom: 0;
+  color: var(--soft);
+}
+.menu nav a::before,
+.menu nav a::after {
+  content: none;
+}
+.menu nav a[aria-current]::before {
+  content: "›\00a0";
+}
+
 /* controls */
 button,
 select,
@@ -494,30 +549,11 @@ tr:last-child td {
   .work.wide {
     grid-template-columns: minmax(0, 1fr);
   }
-  .top {
-    position: relative;
-    gap: 0 20px;
-  }
-  .source {
-    margin-left: auto;
-  }
-  .top nav {
-    order: 3;
-    width: 100%;
-    gap: 0 14px;
-    margin: 0;
-    font-size: 13px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
     animation: none !important;
-  }
-}
-@media (max-width: 480px) {
-  .top nav {
-    flex-wrap: wrap;
   }
 }
 .fine {
@@ -530,24 +566,24 @@ tr:last-child td {
 }
 
 /* docs and faq */
-.top .more {
+.top .help {
   display: flex;
   gap: 0 16px;
   font: 14px var(--mono);
 }
-.top .more a {
+.top .help a {
   display: inline-flex;
   align-items: center;
   min-height: 40px;
   color: var(--soft);
   text-decoration: none;
 }
-.top .more a::before,
-.top .more a::after {
+.top .help a::before,
+.top .help a::after {
   content: none;
 }
-.top .more a:hover,
-.top .more a[aria-current] {
+.top .help a:hover,
+.top .help a[aria-current] {
   color: var(--ink);
 }
 .doc {
@@ -716,13 +752,22 @@ tr:last-child td {
     flex-wrap: wrap;
     gap: 0 16px;
   }
-  .top .more {
-    margin-left: auto;
-  }
-  .top .more + .source {
-    margin-left: 0;
-  }
   .doc td:first-child {
     white-space: normal;
+  }
+}
+@media (max-width: 1200px) {
+  .top {
+    flex-wrap: nowrap;
+    padding-block: 6px;
+  }
+  .top > nav,
+  .top > .help,
+  .top > .source {
+    display: none;
+  }
+  .menu {
+    display: block;
+    margin-left: auto;
   }
 }

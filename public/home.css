@@ -36,6 +36,11 @@ h2 {
   gap: 18px;
   padding-block: clamp(48px, 9vh, 104px) 0;
 }
+@media (max-width: 860px) {
+  .hero {
+    padding-top: 28px;
+  }
+}
 .hero h1 {
   display: grid;
   font-size: clamp(46px, 7.4vw, 120px);
