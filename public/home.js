@@ -219,6 +219,78 @@ if (replay && !still) {
   }).observe(replay);
 }
 
+// The npm terminal: the chosen tab types its command and prints its output again.
+const tty = document.querySelector(".tty");
+if (tty && !still) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const saved = new Map(
+    [...tty.querySelectorAll(".pane code")].map((c) => [
+      c,
+      [...c.childNodes].map((n) => n.cloneNode(true)),
+    ]),
+  );
+  let turn = 0;
+  const play = async () => {
+    const pane = [...tty.querySelectorAll(".pane")].find((p) => p.offsetParent),
+      code = pane?.querySelector("code");
+    if (!code) return;
+    const mine = ++turn,
+      nodes = saved.get(code);
+    code.replaceChildren(...nodes.map((n) => n.cloneNode(true)));
+    pane.style.minHeight = "";
+    pane.style.minHeight = pane.offsetHeight + "px";
+    const cursor = code.querySelector(".cursor") || document.createElement("span");
+    cursor.className = "cursor";
+    code.replaceChildren(cursor);
+    const put = (n) => code.insertBefore(n, cursor);
+    let prompt = false;
+    for (const node of nodes) {
+      if (mine !== turn) return;
+      if (node.nodeType === 1 && node.classList.contains("cursor")) continue;
+      const n = node.cloneNode(true),
+        text = n.textContent;
+      if (prompt && n.nodeType === 1 && n.classList.contains("c")) {
+        n.textContent = "";
+        put(n);
+        await wait(350);
+        for (let i = 1; i <= text.length; i++) {
+          if (mine !== turn) return;
+          n.textContent = text.slice(0, i);
+          await wait(28 + Math.random() * 40);
+        }
+        await wait(500);
+      } else if (n.nodeType === 1 && text.includes("\n")) {
+        n.textContent = "";
+        put(n);
+        for (const line of text.split(/(?<=\n)/)) {
+          if (mine !== turn) return;
+          n.textContent += line;
+          await wait(90);
+        }
+      } else {
+        put(n);
+        if (n.nodeType === 1) await wait(n.classList.contains("p") ? 0 : 70);
+        else if (text.includes("\n")) await wait(40);
+      }
+      prompt =
+        n.nodeType === 1 && n.classList.contains("p")
+          ? true
+          : n.nodeType === 3 && !text.trim()
+            ? prompt
+            : false;
+    }
+  };
+  tty.addEventListener("change", play);
+  new IntersectionObserver(
+    ([e], o) => {
+      if (!e.isIntersecting) return;
+      o.disconnect();
+      play();
+    },
+    { threshold: 0.3 },
+  ).observe(tty);
+}
+
 // What the server can reach right now, asked on every visit.
 const live = document.getElementById("live");
 fetch("/api/health")
