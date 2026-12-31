@@ -11,7 +11,7 @@ import {
   changes as licenseChanges,
   summary as licenseSummary,
 } from "../plugin/server/licenses.mjs";
-import { failed as ciFailed, runOf } from "../plugin/server/ci.mjs";
+import { failed as ciFailed, runOf, named, sketch } from "../plugin/server/ci.mjs";
 import assert from "node:assert/strict";
 const F = { "a.py": "def f(x):\n    return x + 1\n" },
   P = (e) => JSON.stringify({ proposals: e }),
@@ -1700,5 +1700,21 @@ for (let n = 2; n < 20; n++)
     job: "78",
   });
   assert.equal(runOf("nope"), null);
+}
+// the files an error output points at, for ci --fix
+{
+  const out = [
+    "  at total (/work/src/cart.js:3:10)",
+    "  at Object.<anonymous> (node_modules/mocha/lib/runner.js:9:1)",
+    'File "pkg/tax.py", line 4, in rate',
+    "FAILED tests/test_tax.py::test_rate - AssertionError",
+    "src/cart.js:3:10 - error TS2322",
+    "see https://example.com/x.html",
+  ].join("\n");
+  assert.deepEqual(named(out), ["src/cart.js", "pkg/tax.py", "tests/test_tax.py"]);
+  assert.equal(
+    sketch("a.js", "one\ntwo\nthree\n", "one\n2\nthree\n"),
+    "  a.js, line 2:\n    - two\n    + 2",
+  );
 }
 console.log("unit: all passed");

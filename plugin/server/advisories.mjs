@@ -78,7 +78,14 @@ export const line = (v) => {
 export class Advisories {
   constructor(kind) {
     this.kind = kind; // npm, pip, cargo, go, bundler or composer
-    this.osv = { npm: "npm", pip: "PyPI", cargo: "crates.io", go: "Go", bundler: "RubyGems", composer: "Packagist" }[kind];
+    this.osv = {
+      npm: "npm",
+      pip: "PyPI",
+      cargo: "crates.io",
+      go: "Go",
+      bundler: "RubyGems",
+      composer: "Packagist",
+    }[kind];
     this.sys = { npm: "npm", pip: "pypi", cargo: "cargo", go: "go" }[kind] || null;
     this.ids = new Map(); // "name version" -> ids
     this.known = new Map(); // id -> details

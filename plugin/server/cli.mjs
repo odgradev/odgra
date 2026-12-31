@@ -27,6 +27,7 @@ const HELP = `odgra: computers that fork
   odgra upgrade ["npm test"]      fix vulnerable and outdated packages, judged by your own tests
   odgra runtime ["npm test"]      try the project on newer Node or Python versions
   odgra ci [run link]             replay the latest failed GitHub Actions run of this branch in a world
+  odgra ci --fix [--pr]           ... then try fixes in worlds and keep the one that passes (draft PR with --pr)
   odgra run "uname -a"            run one command in the small emulated Linux machine
   odgra machine install|remove|status   set up the full-speed laptop machine (Windows with WSL 2, or Linux as root)
 

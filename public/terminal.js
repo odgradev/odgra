@@ -1,7 +1,7 @@
 // Shared page parts: the terminal with steps you can go back to, and the share box.
 import { Computer } from "/engine/computer.js";
 import { WORDS } from "/engine/merge.js";
-import { publish, unpublish, secrets } from "/engine/share.js";
+import { publish, unpublish, showcase, secrets } from "/engine/share.js";
 export const el = (t, x, c) => {
   const e = document.createElement(t);
   if (x !== undefined) e.textContent = x;
@@ -410,6 +410,25 @@ export function linkRow(l, gone) {
     u,
     c,
     " ",
+    show(l),
+    " ",
     d,
   ];
+}
+// A button that lists the link on /runs, where anyone can open it, or takes it off.
+function show(l) {
+  const b = el("button", l.listed ? "Remove from /runs" : "Show on /runs");
+  b.title = "Listed links can be opened by anyone from odgra.dev/runs";
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      await showcase(l.id, !l.listed);
+      l.listed = !l.listed;
+      b.textContent = l.listed ? "Remove from /runs" : "Show on /runs";
+    } catch (e) {
+      b.textContent = e.message;
+    }
+    b.disabled = false;
+  };
+  return b;
 }

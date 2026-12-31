@@ -56,7 +56,7 @@ When a test fails only sometimes, or before trusting a test suite that has faile
 
 When the user points at a Sentry issue or a crash in production, `put` the project and call `incident` with the link or id (or nothing for the latest one). If it says the crash was reproduced, fix the code in that world until the test it names passes, run the other tests too, and offer to keep the fix together with the test. If no frame matched, use the stack it shows to write the test by hand.
 
-When CI failed on GitHub, choose the laptop machine, `put` the project and call `ci` (with the run link if the user gave one). If it is reproduced, `fork` the plausible fixes with the script it names as the check, then offer `pr` for the world that passes. If it is not reproduced, say what it suspects is missing instead of guessing a fix.
+When CI failed on GitHub, choose the laptop machine, `put` the project and call `ci` (with the run link if the user gave one). If it is reproduced, `fork` the plausible fixes with the script it names as the check, then offer `pr` for the world that passes. When the user wants Odgra to find the fix itself, call `ci` with `fix` (and `pr` only if they asked for a pull request). If it is not reproduced, say what it suspects is missing instead of guessing a fix.
 
 Only when the user asks for one: call `pr` with the world, the files and a short title and body. If it refuses because of a key, remove the key in a new world and use that one. Give the user the link.
 
@@ -79,4 +79,4 @@ Use this after writing Python functions with plain inputs (numbers, text, lists,
 
 ## Sharing
 
-`share` publishes the whole computer, including its memory. Call it only when the user asks for a link. If it reports secrets, stop and ask.
+`share` publishes the whole computer, including its memory. Call it only when the user asks for a link. If it reports secrets, stop and ask. Set `public` only when the user wants it listed on odgra.dev/runs for everyone.

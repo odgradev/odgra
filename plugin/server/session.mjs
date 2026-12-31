@@ -726,7 +726,7 @@ export class Session {
   }
 
   // ---- a failed GitHub Actions run, replayed in a world ----
-  async ci({ run, repo, seconds, project }) {
+  async ci({ run, repo, seconds, project, fix, tries, pr }) {
     const root = this.project(project),
       git = (...a) =>
         spawnSync("git", ["-C", root, ...a], { encoding: "utf8" }).stdout?.trim() || "";
@@ -786,9 +786,115 @@ export class Session {
         `Skipped ${skipped} earlier step${skipped > 1 ? "s" : ""} with \${{ }} expressions.`,
     ].filter(Boolean);
     const out = r.out.trim().split("\n").slice(-30).join("\n");
-    if (r.code !== 0)
-      return `${text}\n\nReproduced in world ${n.id}: the same script exits with ${r.code}.${notes.length ? " " + notes.join(" ") : ""}\n\n${out}\n\nNext: fork with one fix per try and this script as the check. When a world passes, open it as a pull request with pr.`;
+    if (r.code !== 0) {
+      const got = `${text}\n\nReproduced in world ${n.id}: the same script exits with ${r.code}.${notes.length ? " " + notes.join(" ") : ""}\n\n${out}`;
+      if (!fix)
+        return `${got}\n\nNext: fork with one fix per try and this script as the check, or call ci again with fix. When a world passes, open it as a pull request with pr.`;
+      const done = await this.ciFix({
+        from: n.id,
+        check: env + f.command,
+        script: f.command,
+        out: r.out,
+        tries,
+        seconds: seconds || 300,
+        pr,
+        repo,
+        project,
+        job: job.name,
+      });
+      return `${got}\n\n${done}`;
+    }
     return `${text}\n\nNot reproduced: in world ${n.id} the script passes (${r.ms} ms).${notes.length ? " " + notes.join(" ") : ""} The failure depends on something this world lacks, such as an earlier step that installs or builds, a secret, a service or the runner itself. Run the earlier steps with run, then ci again.\n\n${out}`;
+  }
+
+  // Fixes for a reproduced CI failure: the files the output points at go to the model of the server, every
+  // proposal runs in its own world with the failing script as the check, and a second round learns from the first.
+  async ciFix({ from, check, script, out, tries, seconds, pr, repo, project, job }) {
+    tries = Math.max(1, Math.min(6, tries || 3));
+    const last = (s, k) =>
+      String(s || "")
+        .trim()
+        .split("\n")
+        .slice(-k)
+        .join("\n");
+    const files = await this.visit(from, async (w) => {
+      const o = {};
+      for (const f of ci.named(`${out}\n${script}`)) {
+        if (!NAME.test(f)) continue;
+        const b = await bytes(w, f, 60000).catch(() => undefined);
+        if (!b) continue;
+        const s = Buffer.from(b, "base64");
+        if (!s.includes(0)) o[f] = s.toString("utf8");
+      }
+      return o;
+    });
+    if (!Object.keys(files).length)
+      return "Not fixed: the output names no file of the project that could be changed. Fork with your own fixes and this script as the check.";
+    const changed = (p) =>
+        Object.fromEntries(Object.entries(p.files).filter(([f, b]) => b !== files[f])),
+      tried = [],
+      lines = [`Asked for fixes, reading ${Object.keys(files).join(", ")}.`];
+    let win = null;
+    for (let round = 1; round <= 2 && !win; round++) {
+      let got;
+      try {
+        got = await this.fixes({ command: script, log: last(out, 120), files, tried, n: tries });
+      } catch (e) {
+        lines.push(`No fixes in round ${round}: ${e.message}`);
+        break;
+      }
+      const ps = got.proposals,
+        first = this.nodes.length;
+      await this.fork({
+        tries: ps.map((p) => ({ name: p.title, files: changed(p) })),
+        check,
+        seconds,
+      });
+      lines.push(
+        `\nRound ${round}, ${ps.length} fix${ps.length > 1 ? "es" : ""} from ${got.provider}:`,
+      );
+      this.nodes.slice(first).forEach((m, i) => {
+        m.fix = ps[i];
+        lines.push(`  world ${m.id} "${ps[i].title}": ${m.status}${m.why ? ", " + m.why : ""}`);
+        if (m.status === "passed") win ??= m;
+        else tried.push({ title: ps[i].title, out: last(m.checked || m.out || m.why, 15) });
+      });
+    }
+    if (!win)
+      return `${lines.join("\n")}\n\nNot fixed: no proposal made the script pass. The worlds are kept, so their output can be read with compare or run. Nothing was changed.`;
+    const edits = changed(win.fix),
+      names = Object.keys(edits);
+    lines.push(
+      `\nFixed in world ${win.id}: ${win.fix.title}. ${win.fix.why}\nChanged ${names.join(", ")}:\n${names.map((f) => ci.sketch(f, files[f], edits[f])).join("\n")}`,
+    );
+    if (!pr)
+      return `${lines.join("\n")}\n\nThe project on this computer was not changed. To send it: ci again with pr, or pr with world ${win.id}.`;
+    try {
+      const sent = await this.pr({
+        world: win.id,
+        files: names,
+        title: `Fix CI: ${win.fix.title}`,
+        body: `${win.fix.why}\n\nThe failing step of "${job}" was replayed in a copy of the project, and this change makes it pass there.`,
+        repo,
+        project,
+        draft: true,
+      });
+      return `${lines.join("\n")}\n\n${sent}`;
+    } catch (e) {
+      return `${lines.join("\n")}\n\nNo pull request: ${e.message}`;
+    }
+  }
+  async fixes(q) {
+    const r = await fetch(`${this.site}/api/fixes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(q),
+      signal: AbortSignal.timeout(240000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(j.error || `${this.site} answered ${r.status}`);
+    if (!j.proposals?.length) throw Error("the model gave no usable fix");
+    return j;
   }
 
   // ---- a web server of a world, shown in the browser ----
@@ -986,7 +1092,7 @@ export class Session {
       return [];
     }
   }
-  async share({ title, allow_secrets }) {
+  async share({ title, allow_secrets, public: show }) {
     if (this.big) throw Error("only the small computer can become a link");
     const w = await this.live(),
       s = await w.call("save"),
@@ -1015,7 +1121,24 @@ export class Session {
       JSON.stringify([{ ...l, site: this.site }, ...a].slice(0, 200)),
       { mode: 0o600 },
     );
-    return `${l.url}\n${(l.bytes / 1048576).toFixed(1)} MB, encrypted, expires ${new Date(l.until).toISOString().slice(0, 10)}. Anyone with the link gets a copy of the whole computer, including its memory. To delete it, call unshare with id ${l.id}.`;
+    let listed = "";
+    if (show) {
+      const r = await fetch(`${this.site}/api/gallery`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + l.token },
+          body: JSON.stringify({
+            id: l.id,
+            key: l.url.split(".").at(-1),
+            page: "/computer",
+            title: f.meta.title.length >= 3 ? f.meta.title : `computer ${l.id.slice(0, 6)}`,
+          }),
+        }).catch((e) => ({ ok: false, statusText: e.message })),
+        j = r.ok ? await r.json() : null;
+      listed = j
+        ? ` Listed on ${this.site}${j.path}, where anyone can open it.`
+        : ` It could not be listed on ${this.site}/runs (${r.status || r.statusText}); the link itself works.`;
+    }
+    return `${l.url}\n${(l.bytes / 1048576).toFixed(1)} MB, encrypted, expires ${new Date(l.until).toISOString().slice(0, 10)}. Anyone with the link gets a copy of the whole computer, including its memory.${listed} To delete it, call unshare with id ${l.id}.`;
   }
   async unshare({ id }) {
     const a = this.saved(),

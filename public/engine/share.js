@@ -186,6 +186,29 @@ export async function fetchLink(hash) {
     );
   return unpack(await drain(r.body, 32 << 20), m[2]);
 }
+// List a link of this browser on /runs, or take it off again. Anyone can open what is listed.
+export async function showcase(id, on) {
+  const l = store().find((x) => x.id === id);
+  if (!l) throw Error("not your link");
+  const m = /\/(computer|alive)#[0-9a-f]{20}\.([\w-]{22})$/.exec(l.url),
+    r = await fetch("/api/gallery" + (on ? "" : "/" + id), {
+      method: on ? "POST" : "DELETE",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + l.token },
+      ...(on
+        ? {
+            body: JSON.stringify({
+              id,
+              key: m?.[2],
+              page: "/" + (m?.[1] || "computer"),
+              title: l.title.length >= 3 ? l.title : `computer ${id.slice(0, 6)}`,
+            }),
+          }
+        : {}),
+    });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Error(j.error || "could not change the list");
+  put(store().map((x) => (x.id === id ? { ...x, listed: on } : x)));
+}
 export async function unpublish(id) {
   const l = store().find((x) => x.id === id);
   if (!l) throw Error("not your link");

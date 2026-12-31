@@ -143,6 +143,40 @@ try {
     `${r.seen.length}/${r.sent}, median delay ${r.lag | 0}ms`,
   );
   report("answers 503 without a key", r.ai === 503, r.ai);
+  const fixes = (b) =>
+    fetch(U + "/api/fixes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(b),
+    }).then((x) => x.status);
+  report(
+    "fixes refuses paths that leave the project",
+    (await fixes({ command: "npm test", log: "x", files: { "../etc/passwd": "a" } })) === 400,
+  );
+  report(
+    "fixes answers 503 without a key",
+    (await fixes({ command: "npm test", log: "x", files: { "src/a.js": "a" } })) === 503,
+  );
+  const svg = await fetch(U + "/api/badge/flaky/16");
+  report(
+    "serves README badges",
+    svg.headers.get("content-type") === "image/svg+xml" &&
+      (await svg.text()).includes("none in 16 runs") &&
+      (await fetch(U + "/api/badge/flaky/x")).status === 404,
+  );
+  report(
+    "gallery needs the token of the link",
+    (await fetch(U + "/api/gallery", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer nope" },
+      body: JSON.stringify({
+        id: "a".repeat(20),
+        key: "b".repeat(22),
+        page: "/computer",
+        title: "abc",
+      }),
+    }).then((x) => x.status)) === 403,
+  );
   report(
     "appears in the public list",
     r.list.some((x) => x.id === r.id && x.state === r.state),

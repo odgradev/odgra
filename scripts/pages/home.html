@@ -238,10 +238,11 @@ full disk   46 → 0 bytes
       </li>
       <li>
         <span class="num">[007]</span>
-        <h3>a red ci run, replayed</h3>
+        <h3>a red ci run, fixed</h3>
         <p>
           The failed GitHub Actions job is read back, its earlier steps run, and the failing script
-          runs again in a copy. The fixes fork from there.
+          runs again in a copy. With --fix, proposed fixes race in worlds and the one that passes
+          can open a pull request.
         </p>
       </li>
       <li>
@@ -289,7 +290,7 @@ full disk   46 → 0 bytes
           <input type="radio" name="tty" id="tty-audit" /><label for="tty-audit">audit</label>
           <input type="radio" name="tty" id="tty-editor" /><label for="tty-editor">editor</label>
         </div>
-        <span>odgra 0.2.0, real output</span>
+        <span>odgra 0.3.0, real output</span>
       </div>
       <pre
         class="code pane"
@@ -306,6 +307,7 @@ full disk   46 → 0 bytes
 <span class="o">  odgra upgrade ["npm test"]      fix vulnerable and outdated packages, judged by your own tests</span>
 <span class="o">  odgra runtime ["npm test"]      try the project on newer Node or Python versions</span>
 <span class="o">  odgra ci [run link]             replay the latest failed GitHub Actions run of this branch in a world</span>
+<span class="o">  odgra ci --fix [--pr]           ... then try fixes in worlds and keep the one that passes (draft PR with --pr)</span>
 <span class="o">  odgra run "uname -a"            run one command in the small emulated Linux machine</span>
 <span class="o">  odgra machine install|remove|status   set up the full-speed laptop machine (Windows with WSL 2, or Linux as root)</span>
 

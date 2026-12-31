@@ -149,7 +149,7 @@ codex plugin add odgra@odgra
 
 For whole projects, add the laptop machine (Windows with WSL 2, about 6 GB of disk): `npm run machine`. On a Linux computer that may be changed as root, such as a CI runner, `ODGRA_HOST_ROOT=1 npm run machine` sets it up on the computer itself. Remove it with `node laptop/machine.mjs remove`.
 
-The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `flaky`, `culprit`, `audit`, `upgrade`, `runtime`, `pr`, `preview`, `look`, `ci`, `incident`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` and the security lookups use the server in `ODGRA_URL`, `https://odgra.dev` by default; point it at `http://localhost:8787` to use your own.
+The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `flaky`, `culprit`, `audit`, `upgrade`, `runtime`, `pr`, `preview`, `look`, `ci`, `incident`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` with `public` also lists the link on [odgra.dev/runs](https://odgra.dev/runs), where anyone can open it; `unshare` takes it off. `share`, `ci` with `fix` and the security lookups use the server in `ODGRA_URL`, `https://odgra.dev` by default; point it at `http://localhost:8787` to use your own.
 
 **Worlds in the cloud.** [`cloud-engine.mjs`](plugin/server/cloud-engine.mjs) gives the same interface as the laptop machine on [Modal](https://modal.com): a world is a sandbox, saving is a snapshot of its disk, and a fork is a new sandbox from that snapshot, in about 0.3 s. `preview` shows the web server of a world: on the laptop machine through a relay of the keeper that connects from inside the world's network, behind one local address that picks the world with `?odgra_world=N`, optionally public through ngrok; on Modal through its own tunnels. Modal and ngrok are optional packages, installed once into `~/.odgra/extras`.
 
@@ -163,7 +163,7 @@ The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `k
 
 `incident` turns a Sentry crash into a test. It reads the latest event of the issue, finds the innermost function of the project in its stack by reading the Python files without importing them, and writes `test_sentry_<id>.py`, which calls that function with the values Sentry recorded for its parameters. When the test fails with the same exception in a world, the fix is done once it passes. Python only for now.
 
-`ci` replays a failed GitHub Actions run. It takes the latest failed run of the current branch, or the one given, reads the log of the failed job through the GitHub API, finds the step that failed and the script it ran, and runs the earlier script steps of the job and then that script in a new world, with `CI=true`. When it fails the same way, the fixes can be forked with that script as the check and the winner opened with `pr`. Steps that use `${{ }}` expressions or actions are reported, not replayed.
+`ci` replays a failed GitHub Actions run. It takes the latest failed run of the current branch, or the one given, reads the log of the failed job through the GitHub API, finds the step that failed and the script it ran, and runs the earlier script steps of the job and then that script in a new world, with `CI=true`. When it fails the same way, the fixes can be forked with that script as the check and the winner opened with `pr`. With `fix`, Odgra does that itself: the files the error output names and the end of the output go to the model of the server, each proposed fix runs in its own world with the failing script as the check, a second round learns from what failed, and with `pr` the passing fix becomes a draft pull request. Steps that use `${{ }}` expressions or actions are reported, not replayed.
 
 `look` takes screenshots of the worlds shown with `preview`, with the Chrome or Edge already on the computer, and says how much of each page differs from the first world, so a fix that breaks the layout shows up before it is kept. PNG files are read with `node:zlib`, without packages.
 
@@ -184,10 +184,11 @@ npx @odgra/odgra flaky "npm test" --runs 16
 npx @odgra/odgra culprit "npm test"
 npx @odgra/odgra audit left-pad@1.3.0
 npx @odgra/odgra ci                # the latest failed run of this branch
+npx @odgra/odgra ci --fix --pr      # ... fixed in worlds, the winner as a draft PR
 npx @odgra/odgra machine install   # the laptop machine
 ```
 
-`npm install -g @odgra/odgra` puts `odgra` on the PATH, so `odgra flaky "npm test"` works the same way. Options are the arguments of the tool of the same name, read from the schemas in [`tools.mjs`](plugin/server/tools.mjs). `flaky`, `culprit` and `audit` exit with 1 when they find something. `npm run plugin` builds the package in `build/npm`.
+`npm install -g @odgra/odgra` puts `odgra` on the PATH, so `odgra flaky "npm test"` works the same way. Options are the arguments of the tool of the same name, read from the schemas in [`tools.mjs`](plugin/server/tools.mjs). `flaky`, `culprit` and `audit` exit with 1 when they find something. When `flaky` or `audit` finds nothing, it prints a badge for the README, served by `/api/badge`; it states what that run saw, nothing more. `npm run plugin` builds the package in `build/npm`.
 
 ## In GitHub Actions
 

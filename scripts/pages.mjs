@@ -11,6 +11,7 @@ const TOOLS = [
   ["/audit", "Audit"],
 ];
 const HELP = [
+  ["/runs", "runs"],
   ["/docs", "docs"],
   ["/faq", "faq"],
 ];
@@ -176,6 +177,18 @@ const pages = {
         <section><h2>Report</h2><div id="sum"></div><div id="out"><p class="empty">What the sources know appears here, worst first.</p></div><p class="fine" id="srcs"></p></section>`,
     }),
     script: "/audit.js",
+  }),
+  "runs.html": frame({
+    path: "/runs",
+    title: "Runs | Odgra",
+    description: "Computers people shared from Odgra, still running where they were left.",
+    body: `<main class="tool">
+      <header><h1>Runs people shared</h1><p>Computers their owners chose to show. Each one opens as your own copy, running where it was left; nothing you do there reaches anyone else.</p></header>
+      <div class="bar"><span id="st" role="status">Loading</span></div>
+      <div id="runs" class="gallery"></div>
+      <p class="fine">To add yours: on <a href="/computer">the computer page</a>, under Your links, choose Show on /runs. From an agent, share with public. Links expire after 30 days and leave this list with them.</p>
+    </main>`,
+    script: "/runs.js",
   }),
   "docs.html": frame({
     path: "/docs",

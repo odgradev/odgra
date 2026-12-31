@@ -187,6 +187,10 @@ export function report(v, o) {
   L.push(
     `\nWatched in a throwaway copy with ${o.planted} fake secrets planted; programs are sampled every few milliseconds, so very short ones can slip by. Your worlds are unchanged.`,
   );
+  if (!v.danger.length && !o.failed)
+    L.push(
+      `\nFor the README, if you like:\n[![odgra: install audited](https://odgra.dev/api/badge/audit)](https://odgra.dev)`,
+    );
   return L.join("\n");
 }
 

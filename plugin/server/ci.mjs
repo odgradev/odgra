@@ -74,3 +74,40 @@ export function failed(log) {
 
 // Expressions are filled in by GitHub before the script runs; they cannot be run here.
 export const runnable = (cmd) => !!cmd && !/\$\{\{/.test(cmd);
+
+// Files of the project an error output points at, most mentioned first: "src/a.ts:12:3",
+// 'File "pkg/m.py", line 4', "at f (/work/lib/x.js:3:9)", "tests/test_x.py::test_y".
+const SKIP = /(^|\/)(node_modules|\.git|dist|build|target|\.venv|venv|site-packages|__pycache__)\//;
+export function named(text, max = 8) {
+  const seen = new Map();
+  for (const m of String(text)
+    .replace(ANSI, "")
+    .matchAll(
+      /(?:^|[\s("'`=])(?:\.\/|\/work\/)?((?:[\w.@+-]+\/)*[\w@+-][\w.@+-]*\.[A-Za-z]{1,6})(?=[:"'),\s]|$)/gm,
+    )) {
+    const f = m[1];
+    if (SKIP.test(f) || /^\d|^https?$/.test(f) || /\.(lock|log|min\.js|map)$/.test(f)) continue;
+    seen.set(f, (seen.get(f) || 0) + 1);
+  }
+  return [...seen.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([f]) => f)
+    .slice(0, max);
+}
+
+// The changed middle of a file, as - and + lines: enough to read a small fix, not a full diff.
+export function sketch(file, a = "", b = "") {
+  const x = a.split("\n"),
+    y = b.split("\n");
+  let i = 0,
+    j = 0;
+  while (i < x.length && i < y.length && x[i] === y[i]) i++;
+  while (j < x.length - i && j < y.length - i && x[x.length - 1 - j] === y[y.length - 1 - j]) j++;
+  const gone = x.slice(i, x.length - j),
+    came = y.slice(i, y.length - j),
+    body = [...gone.map((l) => "- " + l), ...came.map((l) => "+ " + l)];
+  return `  ${file}, line ${i + 1}:\n${body
+    .slice(0, 30)
+    .map((l) => "    " + l)
+    .join("\n")}${body.length > 30 ? `\n    (${body.length - 30} more lines)` : ""}`;
+}

@@ -260,6 +260,15 @@ export const T = {
       repo: str("owner/name, when the project has no GitHub remote named origin"),
       seconds: num("Time limit for the replay, default 300"),
       project,
+      fix: yes(
+        "When it is reproduced, also ask the model of the Odgra server for fixes, run each in its own world with the failing script as the check, and report the one that passes. Sends the files the error output names and the end of the output to odgra.dev",
+      ),
+      tries: num(
+        "Fixes per round with fix, 1 to 6, default 3. A second round follows when none pass",
+      ),
+      pr: yes(
+        "With fix: open the passing fix as a draft pull request. Needs GITHUB_TOKEN with write access",
+      ),
     }),
     { destructiveHint: false, openWorldHint: true },
   ],
@@ -340,6 +349,9 @@ export const T = {
       title: str("Title"),
       allow_secrets: yes(
         "Only when the user explicitly agreed to share the secrets that were found",
+      ),
+      public: yes(
+        "Also list the link on odgra.dev/runs, where anyone can open it. Only when the user asked for that. unshare removes it from the list too",
       ),
     }),
     { destructiveHint: false, openWorldHint: true },

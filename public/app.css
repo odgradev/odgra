@@ -756,6 +756,37 @@ tr:last-child td {
     white-space: normal;
   }
 }
+/* shared runs */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.run {
+  display: grid;
+  gap: 6px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  text-decoration: none;
+}
+.run:hover,
+.run:focus-visible {
+  border-color: var(--accent);
+}
+.run b {
+  overflow-wrap: anywhere;
+}
+.run span {
+  color: var(--soft);
+  font: 13px var(--mono);
+}
+.run .open {
+  margin-top: 6px;
+  color: var(--accent);
+}
 @media (max-width: 1400px) {
   .top {
     flex-wrap: nowrap;

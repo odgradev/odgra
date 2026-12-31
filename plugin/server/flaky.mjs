@@ -141,6 +141,10 @@ export function report(command, runs, v, alone = new Map()) {
         .map((x) => x.name + (x.why ? ` (${x.why.slice(0, 80)})` : ""))
         .join("; ")}${v.broken.length > 15 ? ` and ${v.broken.length - 15} more` : ""}`,
     );
+  if (v.names && !v.flaky.length && !v.broken.length)
+    o.push(
+      `\nFor the README, if you like:\n[![odgra: no flaky tests in ${v.ran.length} runs](https://odgra.dev/api/badge/flaky/${v.ran.length})](https://odgra.dev)`,
+    );
   if (v.flaky.length)
     o.push(
       `\nNothing was changed. A fix is done when \`flaky\` with the same command finds none of these again.`,

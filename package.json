@@ -1,6 +1,6 @@
 {
   "name": "odgra",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Computers that fork: a Linux machine in a browser tab or in Node that can be split, rewound and shared as a link.",
   "homepage": "https://odgra.dev",
   "repository": "github:odgradev/odgra",
@@ -21,7 +21,7 @@
     "dev": "wrangler dev --port 8787",
     "format": "prettier --write .",
     "test": "node test/unit.mjs && node test/engine.mjs && node test/fork.mjs && node test/life.mjs && node test/typing.mjs && node test/check.mjs && node test/check.mjs --second && node test/storm.mjs",
-    "test:server": "node test/server.mjs",
+    "test:server": "node test/server.mjs && node test/gallery.mjs",
     "test:live": "node test/link.mjs && node test/plugin.mjs",
     "test:laptop": "node test/laptop.mjs && node test/upgrade.mjs && node test/runtime.mjs && node test/ci.mjs && node test/look.mjs"
   },
