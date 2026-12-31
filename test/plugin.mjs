@@ -12,7 +12,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-proj-")),
 fs.writeFileSync(dir + "/calc.py", ADD("-"));
 fs.writeFileSync(dir + "/.env", "KEY=1");
 fs.writeFileSync(dir + "/work.py", CHECK.calendar.bad);
-const env = { ...process.env, USERPROFILE: home, HOME: home };
+const env = { ODGRA_URL: "http://localhost:8787", ...process.env, USERPROFILE: home, HOME: home };
 delete env.CLAUDE_PROJECT_DIR;
 const p = spawn("node", [path.resolve("build/plugin/plugins/odgra/server/mcp.mjs")], {
     cwd: os.tmpdir(),

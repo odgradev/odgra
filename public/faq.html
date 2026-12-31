@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FAQ | Odgra</title>
+    <meta
+      name="description"
+      content="What leaves your browser, how a fork differs from a snapshot, which languages work, and other questions about Odgra."
+    />
+    <meta name="theme-color" content="#050505" />
+    <link rel="canonical" href="https://odgra.dev/faq" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Odgra" />
+    <meta property="og:url" content="https://odgra.dev/faq" />
+    <meta property="og:title" content="FAQ | Odgra" />
+    <meta
+      property="og:description"
+      content="What leaves your browser, how a fork differs from a snapshot, which languages work, and other questions about Odgra."
+    />
+    <meta property="og:image" content="https://odgra.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Odgra: computers that fork. Try every guess, keep one."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="/fonts/schibsted-grotesk.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="top">
+      <a class="brand" href="/"
+        ><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+          <defs>
+            <radialGradient id="glass" cx="0.36" cy="0.3" r="0.78">
+              <stop offset="0" stop-color="#6a6d71" />
+              <stop offset="0.55" stop-color="#3a3c3f" />
+              <stop offset="1" stop-color="#1f2022" />
+            </radialGradient>
+            <linearGradient id="kept" x1="0.15" y1="0.1" x2="0.85" y2="0.95">
+              <stop offset="0" stop-color="#f4f2ed" />
+              <stop offset="0.6" stop-color="#d9d7d1" />
+              <stop offset="1" stop-color="#a9a7a2" />
+            </linearGradient>
+          </defs>
+          <mask id="cut">
+            <circle cx="32" cy="32" r="31" fill="#fff" />
+            <path
+              d="M33 1Q15 16 11 44Q32 53 59 41.500Q53 13 33 1ZM11 44Q12 55 18 62M11 44Q4 41 0 35M59 41.500Q58 50 53 57M59 41.500Q63 38 64 35"
+              fill="#000"
+              stroke="#000"
+              stroke-width="3"
+              stroke-linejoin="round"
+            />
+          </mask>
+          <circle cx="32" cy="32" r="31" fill="url(#glass)" mask="url(#cut)" />
+          <path
+            d="M33 2.500Q16 17 12.500 43Q32 51 57.500 40.500Q51.500 14 33 2.500Z"
+            fill="url(#kept)"
+          /></svg
+        >Odgra</a
+      >
+      <nav aria-label="Tools">
+        <a href="/computer">Computer</a>
+        <a href="/alive">Keep it running</a>
+        <a href="/check">Check code</a>
+        <a href="/fix">Fix a bug</a>
+        <a href="/storm">Worst day</a>
+        <a href="/audit">Audit</a>
+      </nav>
+      <nav class="more" aria-label="Help">
+        <a href="/docs">docs</a>
+        <a href="/faq" aria-current="page">faq</a>
+      </nav>
+      <a class="source" href="https://github.com/odgradev/odgra">source on github</a>
+    </div>
+    <main class="doc single faq">
+      <header>
+        <p class="eyebrow">//faq</p>
+        <h1>Questions</h1>
+        <p>
+          What people ask before they trust a computer that splits. Missing one?
+          <a href="https://github.com/odgradev/odgra/issues">Open an issue</a>.
+        </p>
+      </header>
+      <article>
+        <section>
+          <h2>Using it</h2>
+          <details>
+            <summary>Do I need an account?</summary>
+            <div>
+              <p>
+                No. Every page on this site works without signing in. The plugin needs Node 22 and
+                Claude Code or Codex, nothing else.
+              </p>
+            </div>
+          </details>
+          <details>
+            <summary>Does Odgra cost anything?</summary>
+            <div>
+              <p>
+                No. Odgra is free and open source under the MIT license. You can read every line,
+                run your own copy, and change it.
+              </p>
+            </div>
+          </details>
+          <details>
+            <summary>Is the fork real, or does the page fake it?</summary>
+            <div>
+              <p>
+                Check it yourself. Open the <a href="/computer">computer</a>, write a file, press
+                <b>Split into 3</b> and delete everything in the first copy. The other two copies
+                and your own computer still have the file, because each copy is its own machine with
+                its own memory.
+              </p>
+              <p>
+                The code that does it is
+                <a href="https://github.com/odgradev/odgra/blob/main/public/engine/world.js"
+                  >world.js</a
+                >
+                and
+                <a href="https://github.com/odgradev/odgra/blob/main/public/engine/snapshot.js"
+                  >snapshot.js</a
+                >.
+              </p>
+            </div>
+          </details>
+          <details>
+            <summary>How is this different from git stash, Docker or a VM snapshot?</summary>
+            <div>
+              <p>
+                <b>git</b> keeps files. A program that was running, and what it had in memory, is
+                gone.
+              </p>
+              <p>
+                <b>Docker</b> commits save the file system of a container, not the processes running
+                in it.
+              </p>
+              <p>
+                <b>VM snapshots</b> keep the whole machine, but they are made to be restored one at
+                a time. Odgra stores only the memory pages that changed, so it can run several
+                copies of the same moment side by side and compare them.
+              </p>
+            </div>
+          </details>
+          <details>
+            <summary>Which languages work?</summary>
+            <div>
+              <p>
+                In the browser and on the small machine of the plugin, Python. On the laptop and
+                cloud machines, anything that runs on Linux.
+              </p>
+              <p>
+                <code>flaky</code>, <code>culprit</code> and <code>audit</code> understand Node,
+                Python, Go, Rust, Ruby and PHP projects. <code>upgrade</code> handles npm and pip,
+                <code>runtime</code> Node and Python, and <code>check</code> and
+                <code>incident</code> Python only.
+              </p>
+            </div>
+          </details>
+          <details>
+            <summary>Does it work on a Mac or on Linux?</summary>
+            <div>
+              <p>
+                The site runs in a desktop browser; it is built and tested in Chrome. The plugin's
+                small machine runs wherever Node 22 runs.
+              </p>
+              <p>
+                The laptop machine needs Windows with WSL 2 for now. On a Linux CI runner it can be
+                set up on the runner itself, and anywhere else the cloud machine on Modal does the
+                same job.
+              </p>
+            </div>
+          </details>
+        </section>
+
+        <section>
+          <h2>Your code and data</h2>
+          <details>
+            <summary>What leaves my browser?</summary>
+            <div>
+              <p><b>Computer and worst day:</b> nothing, unless you make a link.</p>
+              <p>
+                <b>Check code:</b> the task you describe and the names and parameters of your
+                functions go to a model. The bodies of your functions never do.
+              </p>
+              <p>
+                <b>Fix a bug and keep it running:</b> your files are kept on the server so the run
+                can be watched live, and deleted after 30 days or when you delete the run. When
+                ideas come from a model, the files, the test and the error are sent to it.
+              </p>
+              <p>
+                <b>Audit:</b> package names and versions, hosts, or the text you paste for leaked
+                keys go through the server to the security sources. The report names the kind and
+                line of a key, never its value.
+              </p>
+            </div>
+          </details>
+          <details>
+            <summary>Which model reads my code?</summary>
+            <div>
+              <p>
+                Claude is asked first. If it is unavailable, refuses, or gives no usable answer, the
+                next model in a fixed order is asked. The order is in the
+                <a href="https://github.com/odgradev/odgra#run-it">readme</a>, and
+                <code>/api/health</code> shows which ones answer right now.
+              </p>
+            </div>
+          </details>
+          <details>
+            <summary>What does the plugin send over the network?</summary>
+            <div>
+              <p>
+                It runs on your machine. It goes online only for what you ask: package and host
+                lookups for <code>audit</code>, <code>upgrade</code> and <code>runtime</code>,
+                GitHub for <code>pr</code>, Sentry for <code>incident</code>, the encrypted upload
+                of <code>share</code>, and Modal or ngrok when you choose the cloud machine or a
+                public preview.
+              </p>
+            </div>
+          </details>
+          <details>
+            <summary>Can my agent wreck my project with it?</summary>
+            <div>
+              <p>
+                Not through Odgra. Everything happens in copies, and the one tool that writes to
+                your project, <code>keep</code>, refuses to overwrite a file that changed since it
+                was copied in. It never copies <code>.env</code> or key files in either direction.
+              </p>
+            </div>
+          </details>
+          <details>
+            <summary>Who can open a link I share, and for how long?</summary>
+            <div>
+              <p>
+                Anyone who has the whole link, including the part after <code>#</code>. Without that
+                part the upload cannot be read, by us either. A link lasts 30 days, and you can
+                delete it earlier.
+              </p>
+              <p>Before uploading, Odgra scans the memory for common key formats and warns you.</p>
+            </div>
+          </details>
+        </section>
+
+        <section>
+          <h2>Trust</h2>
+          <details>
+            <summary>Can I run my own copy?</summary>
+            <div>
+              <p>
+                Yes. Three commands start the whole site on your machine, see
+                <a href="/docs#self-host">run it yourself</a>. The plugin can use your server
+                instead of this one.
+              </p>
+            </div>
+          </details>
+          <details>
+            <summary>Something broke. Where do I say so?</summary>
+            <div>
+              <p>
+                <a href="https://github.com/odgradev/odgra/issues">GitHub issues</a>. A shared link
+                to the computer where it happened helps the most.
+              </p>
+            </div>
+          </details>
+        </section>
+      </article>
+    </main>
+  </body>
+</html>

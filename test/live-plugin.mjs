@@ -19,7 +19,7 @@ export const key = (k) => process.env[k] || vars[k];
 export function plugin(env = {}) {
   const p = spawn("node", [path.resolve("build/plugin/plugins/odgra/server/mcp.mjs")], {
       cwd: os.tmpdir(),
-      env: { ...process.env, ...env },
+      env: { ODGRA_URL: "http://localhost:8787", ...process.env, ...env },
     }),
     wait = new Map();
   let id = 0,

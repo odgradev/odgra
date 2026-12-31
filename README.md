@@ -15,6 +15,8 @@ check(abs(total - 3300.25) < 0.001, f"total is {total}")
 
 `pick()` gives every option its own copy of the running machine: files, processes and memory. A world whose `check()` fails is thrown away together with everything it damaged. The program goes on in the first world that survives, and never learns that the others existed.
 
+Try it at [odgra.dev](https://odgra.dev). Reference for the plugin, the Action and the API: [odgra.dev/docs](https://odgra.dev/docs). Questions: [odgra.dev/faq](https://odgra.dev/faq).
+
 ## What you can do with it
 
 | Page        | What happens                                                                                                                                                                                                                                                                                                                      |
@@ -116,7 +118,7 @@ codex plugin add odgra@odgra
 
 For whole projects, add the laptop machine (Windows with WSL 2, about 6 GB of disk): `npm run machine`. On a Linux computer that may be changed as root, such as a CI runner, `ODGRA_HOST_ROOT=1 npm run machine` sets it up on the computer itself. Remove it with `node laptop/machine.mjs remove`.
 
-The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `flaky`, `culprit`, `audit`, `upgrade`, `runtime`, `pr`, `preview`, `incident`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` uploads to the server in `ODGRA_URL`, `http://localhost:8787` by default.
+The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `flaky`, `culprit`, `audit`, `upgrade`, `runtime`, `pr`, `preview`, `incident`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` and the security lookups use the server in `ODGRA_URL`, `https://odgra.dev` by default; point it at `http://localhost:8787` to use your own.
 
 **Worlds in the cloud.** [`cloud-engine.mjs`](plugin/server/cloud-engine.mjs) gives the same interface as the laptop machine on [Modal](https://modal.com): a world is a sandbox, saving is a snapshot of its disk, and a fork is a new sandbox from that snapshot, in about 0.3 s. `preview` shows the web server of a world: on the laptop machine through a relay of the keeper that connects from inside the world's network, behind one local address that picks the world with `?odgra_world=N`, optionally public through ngrok; on Modal through its own tunnels. Modal and ngrok are optional packages, installed once into `~/.odgra/extras`.
 

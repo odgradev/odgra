@@ -38,7 +38,7 @@ const cut = (s, n) =>
 
 export class Session {
   constructor({
-    site = process.env.ODGRA_URL || "http://localhost:8787",
+    site = process.env.ODGRA_URL || "https://odgra.dev",
     budget = 768 << 20,
     laptop = null, // a LaptopOdgra: full speed, internet, disk checkpoints only
     shared = { seen: new Map(), root: null },

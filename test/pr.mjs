@@ -30,7 +30,7 @@ execFileSync("git", ["-C", dir, "remote", "add", "origin", `https://github.com/$
 
 const p = spawn("node", [path.resolve("build/plugin/plugins/odgra/server/mcp.mjs")], {
     cwd: os.tmpdir(),
-    env: { ...process.env, GITHUB_TOKEN: TOKEN },
+    env: { ODGRA_URL: "http://localhost:8787", ...process.env, GITHUB_TOKEN: TOKEN },
   }),
   wait = new Map();
 let id = 0,

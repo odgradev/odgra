@@ -1,0 +1,528 @@
+<main class="doc">
+  <header>
+    <p class="eyebrow">//docs</p>
+    <h1>Using Odgra</h1>
+    <p>
+      Install the plugin, choose a machine, call the tools. This page is the reference; the
+      <a href="https://github.com/odgradev/odgra#how-it-works">readme</a> explains how the engine
+      works inside.
+    </p>
+  </header>
+  <nav class="toc" aria-label="On this page">
+    <a href="#start">start</a>
+    <a href="#plugin">plugin</a>
+    <a href="#machines">machines</a>
+    <a href="#tools">tools</a>
+    <a href="#example">an example</a>
+    <a href="#env">settings</a>
+    <a href="#action">github action</a>
+    <a href="#api">http api</a>
+    <a href="#self-host">run it yourself</a>
+  </nav>
+  <article>
+    <section id="start">
+      <h2>Four ways in</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>where</th>
+            <th>what you need</th>
+            <th>for</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>odgra.dev</td>
+            <td>A browser</td>
+            <td>
+              Trying it: <a href="/computer">computer</a>, <a href="/check">check</a>,
+              <a href="/fix">fix</a>, <a href="/storm">worst day</a>, <a href="/audit">audit</a>.
+            </td>
+          </tr>
+          <tr>
+            <td>Plugin</td>
+            <td>Node 22, Claude Code or Codex</td>
+            <td>Giving a coding agent a computer it can split and rewind.</td>
+          </tr>
+          <tr>
+            <td>GitHub Action</td>
+            <td>A repository with tests</td>
+            <td>Flaky tests, the update that broke the build, what an install does.</td>
+          </tr>
+          <tr>
+            <td>Your own server</td>
+            <td>Node 22, Chrome to build</td>
+            <td>Running the site and the API on your machine.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="plugin">
+      <h2>Install the plugin</h2>
+      <p>For Claude Code:</p>
+      <pre>
+claude plugin marketplace add odgradev/odgra
+claude plugin install odgra@odgra</pre>
+      <p>
+        The marketplace points to a zip of the built plugin, with the Linux image, attached to a
+        GitHub release and checked by its SHA-256. For Codex, build it from a clone:
+      </p>
+      <pre>
+npm install
+npm run setup
+codex plugin marketplace add ./build/plugin
+codex plugin add odgra@odgra</pre>
+      <p>
+        Each world that runs at the same time needs about 700 MB of free memory. Your agent picks
+        the plugin up on its own when a task fits: several plausible fixes, a risky command, a
+        finished Python function, packages to upgrade.
+      </p>
+    </section>
+
+    <section id="machines">
+      <h2>Three machines</h2>
+      <p>
+        <code>machine</code> chooses which computer the other tools use. Each keeps its own worlds,
+        and switching loses nothing.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>kind</th>
+            <th>inside</th>
+            <th>a copy holds</th>
+            <th>needs</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>small</code></td>
+            <td>Python 3.14 and busybox, no internet</td>
+            <td>Files, running programs, memory</td>
+            <td>Nothing, it is the default</td>
+          </tr>
+          <tr>
+            <td><code>laptop</code></td>
+            <td>Ubuntu with internet, git, Node 22, Python 3.14 with pip, a C compiler</td>
+            <td>The whole disk, not running programs</td>
+            <td>
+              Windows with WSL 2 and about 6 GB of disk: <code>npm run machine</code> from a clone
+            </td>
+          </tr>
+          <tr>
+            <td><code>cloud</code></td>
+            <td>Debian with Node 22, Python 3.11, git, a compiler</td>
+            <td>The whole disk</td>
+            <td>A Modal account; the project is uploaded there</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="tools">
+      <h2>Tools</h2>
+      <p>
+        Required arguments are <b>bold</b>. Every tool that takes <code>seconds</code> uses it as a
+        time limit per command.
+      </p>
+
+      <h3>The computer</h3>
+      <table>
+        <tbody>
+          <tr>
+            <td><code>put</code></td>
+            <td>
+              Copy project files or folders into <code>/work</code>. Secret files such as
+              <code>.env</code> are never copied.
+              <div class="args"><b>files</b>, project</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>run</code></td>
+            <td>
+              Run a shell command. Every command becomes a numbered world. The working folder and
+              exported variables carry over.
+              <div class="args"><b>command</b>, seconds</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>fork</code></td>
+            <td>
+              Split into up to 8 copies, try a different command or set of files in each, then run
+              the same check in all.
+              <div class="args"><b>tries</b>, check, seconds</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>rewind</code></td>
+            <td>
+              Go back to a world. Without a number it undoes the last step. Also prints the tree of
+              worlds.
+              <div class="args">world</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>compare</code></td>
+            <td>
+              How the files and output of two worlds differ.
+              <div class="args"><b>a</b>, <b>b</b></div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>merge</code></td>
+            <td>
+              Join the file changes of two worlds. Where both changed the same lines, every way to
+              settle it is built and the check decides.
+              <div class="args"><b>b</b>, a, check, resolve, seconds</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>keep</code></td>
+            <td>
+              Continue in a world. With <code>save</code>, write those files back to the project.
+              Refuses if a project file changed since it was copied in.
+              <div class="args"><b>world</b>, save, overwrite, project</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>machine</code></td>
+            <td>
+              Switch between small, laptop and cloud.
+              <div class="args"><b>kind</b></div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Code</h3>
+      <table>
+        <tbody>
+          <tr>
+            <td><code>check</code></td>
+            <td>
+              Race finished Python functions against versions written from the task alone, on
+              hundreds of generated inputs.
+              <div class="args"><b>file</b>, <b>calls</b>, <b>rivals</b>, support, project</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>storm</code></td>
+            <td>
+              Run a command killed after each file change, with a full disk, a read-only folder, a
+              missing or cut file, on 29 February and after 2038.
+              <div class="args"><b>command</b>, seconds</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>blame</code></td>
+            <td>
+              Run a check in copies of earlier worlds and name the first step where it fails.
+              <div class="args"><b>check</b>, seconds</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>flaky</code></td>
+            <td>
+              Run the tests many times at once, each with its own hash seed and time zone, and name
+              the tests that pass only sometimes.
+              <div class="args"><b>command</b>, runs, seconds</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Packages and runtimes</h3>
+      <p>
+        These need the laptop machine; <code>audit</code> and <code>culprit</code> also run on the
+        cloud machine.
+      </p>
+      <table>
+        <tbody>
+          <tr>
+            <td><code>audit</code></td>
+            <td>
+              Install packages in a throwaway copy with fake secrets planted and report what the
+              install opens, writes, runs and reaches. npm, pip, Cargo, Go, Bundler, Composer.
+              <div class="args">packages, kind, folder, seconds</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>upgrade</code></td>
+            <td>
+              Find npm or pip packages with known holes, try the fixes in separate worlds, keep the
+              versions your tests accept.
+              <div class="args">check, folder, kind, packages, seconds</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>runtime</code></td>
+            <td>
+              Run the tests on every newer supported Node or Python and update the files that name
+              the version.
+              <div class="args">check, folder, kind, from, to, seconds</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>culprit</code></td>
+            <td>
+              Name the dependency update that broke the project, by holding packages back at their
+              old versions in many worlds.
+              <div class="args"><b>check</b>, before, folder, kind, seconds</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Handing it over</h3>
+      <table>
+        <tbody>
+          <tr>
+            <td><code>preview</code></td>
+            <td>
+              Start the web server of a world and give an address.
+              <code>?odgra_world=N</code> switches between worlds on the same address.
+              <div class="args">world, command, port, share, stop</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>pr</code></td>
+            <td>
+              Open a pull request with files of a world, on a new branch, with the steps that led
+              there. Refuses files that look like they hold keys.
+              <div class="args">
+                <b>world</b>, <b>files</b>, <b>title</b>, body, repo, base, draft, project
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>incident</code></td>
+            <td>
+              Turn a Sentry crash into <code>test_sentry_&lt;id&gt;.py</code> and run it in a new
+              world. Python only.
+              <div class="args">issue, seconds</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>share</code></td>
+            <td>
+              Upload the current computer as an encrypted link that opens it still running. Stops if
+              it finds secrets.
+              <div class="args">title, allow_secrets</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>unshare</code></td>
+            <td>
+              Delete a link made with <code>share</code>.
+              <div class="args"><b>id</b></div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="example">
+      <h2>An example</h2>
+      <p>
+        Three ways to read a date column, tried at once. The check runs in every copy; only copies
+        where it exits with 0 count.
+      </p>
+      <pre>
+{
+  "tries": [
+    { "name": "us", "command": "python3 load.py --dates us" },
+    { "name": "eu", "command": "python3 load.py --dates eu" },
+    { "name": "iso", "command": "python3 load.py --dates iso" }
+  ],
+  "check": "python3 -m unittest -q test_load"
+}</pre>
+      <p>
+        <code>fork</code> answers with a world number and the result of each try. Then
+        <code>compare</code> two of them, or <code>keep</code> the winner with
+        <code>save: true</code> to write its files into the project.
+      </p>
+    </section>
+
+    <section id="env">
+      <h2>Settings</h2>
+      <p>The plugin reads these from the environment. All are optional.</p>
+      <table>
+        <tbody>
+          <tr>
+            <td><code>ODGRA_URL</code></td>
+            <td>
+              The Odgra server for <code>share</code> and security lookups. Default
+              <code>https://odgra.dev</code>; set it to <code>http://localhost:8787</code> for your
+              own. Without a server, lookups go to the sources directly.
+            </td>
+          </tr>
+          <tr>
+            <td><code>ODGRA_GUESS</code></td>
+            <td>
+              <code>0</code> stops the plugin from starting the likely next command in a spare copy.
+            </td>
+          </tr>
+          <tr>
+            <td><code>ODGRA_HOST_ROOT</code></td>
+            <td>
+              <code>1</code> sets the laptop machine up on the computer itself, for Linux runners
+              that may be changed as root.
+            </td>
+          </tr>
+          <tr>
+            <td><code>GITHUB_TOKEN</code></td>
+            <td>For <code>pr</code>. Without it, the sign-in of <code>gh</code> is used.</td>
+          </tr>
+          <tr>
+            <td><code>SENTRY_AUTH_TOKEN</code></td>
+            <td>
+              For <code>incident</code>, read access. <code>SENTRY_ORG</code> and
+              <code>SENTRY_PROJECT</code> pick the latest issue; <code>SENTRY_URL</code> points at
+              another region.
+            </td>
+          </tr>
+          <tr>
+            <td><code>MODAL_TOKEN_ID</code>, <code>MODAL_TOKEN_SECRET</code></td>
+            <td>For the cloud machine.</td>
+          </tr>
+          <tr>
+            <td><code>NGROK_AUTHTOKEN</code></td>
+            <td>For a public <code>preview</code> address from the laptop machine.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>Modal and ngrok are installed once into <code>~/.odgra/extras</code> when first needed.</p>
+    </section>
+
+    <section id="action">
+      <h2>GitHub Action</h2>
+      <pre>
+- uses: actions/checkout@v4
+- uses: odgradev/odgra@main
+  with:
+    task: flaky
+    command: npm test
+    runs: 16</pre>
+      <table>
+        <thead>
+          <tr>
+            <th>input</th>
+            <th>meaning</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>task</code></td>
+            <td><code>flaky</code>, <code>culprit</code> or <code>audit</code>.</td>
+          </tr>
+          <tr>
+            <td><code>command</code></td>
+            <td>The test command, for flaky and culprit.</td>
+          </tr>
+          <tr>
+            <td><code>runs</code></td>
+            <td>flaky: how many times, 4 to 40. Default 12.</td>
+          </tr>
+          <tr>
+            <td><code>before</code></td>
+            <td>
+              culprit: the revision with the old packages. Default the base of the pull request, or
+              the previous commit.
+            </td>
+          </tr>
+          <tr>
+            <td><code>packages</code></td>
+            <td>
+              audit: packages to try instead of the project's own, e.g. <code>left-pad@1.3.0</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><code>kind</code>, <code>folder</code></td>
+            <td>npm or pip when the folder has both; where the package file is.</td>
+          </tr>
+          <tr>
+            <td><code>seconds</code></td>
+            <td>Time limit for one run or one install.</td>
+          </tr>
+          <tr>
+            <td><code>fail</code></td>
+            <td>Fail the job when something is found. Default true.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Outputs: <code>report</code> as text and <code>found</code> as true or false; the report
+        also goes to the job summary. The first job spends about five minutes setting up the machine
+        as root, so use runners that are thrown away afterwards.
+      </p>
+    </section>
+
+    <section id="api">
+      <h2>HTTP API</h2>
+      <p>
+        The same server that runs this site answers these. Requests from pages on other sites are
+        refused; scripts and the plugin send no <code>Origin</code> and are answered. A daily limit
+        per address applies to <code>/api/intel</code>.
+      </p>
+      <h3><code>GET /api/health</code></h3>
+      <p>The models and security sources that will answer right now.</p>
+      <pre>curl https://odgra.dev/api/health</pre>
+      <h3><code>POST /api/intel/{kind}</code></h3>
+      <table>
+        <thead>
+          <tr>
+            <th>kind</th>
+            <th>body</th>
+            <th>answers</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>osv</code></td>
+            <td><code>{kind: "npm"|"pip", packages: [{name, version}]}</code>, up to 60</td>
+            <td>Known holes per package, with attack odds</td>
+          </tr>
+          <tr>
+            <td><code>vulns</code></td>
+            <td><code>{ids: ["CVE-…"]}</code>, up to 60</td>
+            <td>Attacked in the wild, public exploits, score</td>
+          </tr>
+          <tr>
+            <td><code>packages</code></td>
+            <td><code>{kind, packages, deep}</code>, up to 200</td>
+            <td>Malware, hostile code, origin, scorecard</td>
+          </tr>
+          <tr>
+            <td><code>hosts</code></td>
+            <td><code>{hosts: ["example.com"]}</code>, up to 40</td>
+            <td>Reports from threat feeds</td>
+          </tr>
+          <tr>
+            <td><code>secrets</code></td>
+            <td><code>{files: [{filename, document}]}</code>, up to 100</td>
+            <td>Kind and line of leaked keys, never their value</td>
+          </tr>
+        </tbody>
+      </table>
+      <pre>
+curl -X POST https://odgra.dev/api/intel/osv \
+  -H "Content-Type: application/json" \
+  -d '{"kind":"npm","packages":[{"name":"lodash","version":"4.17.15"}]}'</pre>
+    </section>
+
+    <section id="self-host">
+      <h2>Run it yourself</h2>
+      <pre>
+npm install
+npm run setup   # boots Linux once, saves the snapshot, builds the plugin
+npm run dev     # http://localhost:8787</pre>
+      <p>
+        The computer and undo need no key. Repairs and rival versions need at least one model key in
+        <code>.dev.vars</code>; security source keys are optional, and
+        <code>/api/health</code> lists what will answer. Point the plugin at it with
+        <code>ODGRA_URL</code>.
+      </p>
+    </section>
+  </article>
+</main>

@@ -528,3 +528,201 @@ tr:last-child td {
 #out .n.hurt > summary > b {
   color: var(--ink);
 }
+
+/* docs and faq */
+.top .more {
+  display: flex;
+  gap: 0 16px;
+  font: 14px var(--mono);
+}
+.top .more a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--soft);
+  text-decoration: none;
+}
+.top .more a::before,
+.top .more a::after {
+  content: none;
+}
+.top .more a:hover,
+.top .more a[aria-current] {
+  color: var(--ink);
+}
+.doc {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 760px);
+  gap: 56px;
+  padding: 40px clamp(16px, 4vw, 48px) 96px;
+}
+.doc.single {
+  grid-template-columns: minmax(0, 760px);
+  justify-content: center;
+}
+.doc > header {
+  grid-column: 1 / -1;
+  max-width: 760px;
+}
+.doc.single > header {
+  grid-column: 1;
+}
+.doc .eyebrow {
+  margin: 0 0 10px;
+  color: var(--soft);
+  font: 14px var(--mono);
+}
+.doc h1 {
+  margin: 0 0 12px;
+  font-size: clamp(36px, 5vw, 60px);
+  letter-spacing: -0.05em;
+}
+.doc > header p {
+  margin: 0;
+  color: var(--soft);
+  font-size: 18px;
+}
+.doc .toc {
+  position: sticky;
+  top: 90px;
+  align-self: start;
+  display: grid;
+  gap: 2px;
+  font: 14px var(--mono);
+}
+.doc .toc a {
+  padding: 6px 0;
+  color: var(--soft);
+  text-decoration: none;
+}
+.doc .toc a:hover {
+  color: var(--ink);
+}
+.doc article > section {
+  padding: 8px 0 32px;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 80px;
+}
+.doc article > section:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.doc h2 {
+  margin: 24px 0 12px;
+  font-size: 28px;
+  letter-spacing: -0.03em;
+}
+.doc h3 {
+  margin: 24px 0 8px;
+  font-size: 18px;
+}
+.doc p,
+.doc li {
+  color: #cfd0d2;
+}
+.doc ul {
+  padding-left: 20px;
+}
+.doc li + li {
+  margin-top: 6px;
+}
+.doc p code,
+.doc li code,
+.doc td code,
+.doc summary code {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 0.88em;
+}
+.doc pre {
+  overflow-x: auto;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  background: var(--shell);
+  color: var(--shell-ink);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.doc table {
+  width: 100%;
+  font-variant-numeric: normal;
+  margin: 12px 0;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.doc th,
+.doc td {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.doc th {
+  color: var(--soft);
+  font: 13px var(--mono);
+  text-transform: lowercase;
+}
+.doc td:first-child {
+  white-space: nowrap;
+}
+.doc .args {
+  color: var(--soft);
+  font: 13px var(--mono);
+}
+.doc .args b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.faq details {
+  border-bottom: 1px solid var(--line);
+}
+.faq summary {
+  position: relative;
+  padding: 18px 36px 18px 0;
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq summary::after {
+  content: "+";
+  position: absolute;
+  right: 4px;
+  color: var(--soft);
+  font: 20px var(--mono);
+}
+.faq details[open] summary::after {
+  content: "\2212";
+}
+.faq details > div {
+  padding: 0 0 18px;
+}
+.faq details > div p {
+  margin: 0 0 10px;
+}
+@media (max-width: 860px) {
+  .doc {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .doc .toc {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+  }
+  .top .more {
+    margin-left: auto;
+  }
+  .top .more + .source {
+    margin-left: 0;
+  }
+  .doc td:first-child {
+    white-space: normal;
+  }
+}

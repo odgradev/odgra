@@ -10,6 +10,10 @@ const TOOLS = [
   ["/storm", "Worst day"],
   ["/audit", "Audit"],
 ];
+const HELP = [
+  ["/docs", "docs"],
+  ["/faq", "faq"],
+];
 const frame = ({ path, title, description, body, head = "", script }) => `<!doctype html>
 <html lang="en">
   <head>
@@ -39,6 +43,9 @@ const frame = ({ path, title, description, body, head = "", script }) => `<!doct
       <a class="brand" href="/">${mark.replace("<svg", '<svg aria-hidden="true"')}Odgra</a>
       <nav aria-label="Tools">
         ${TOOLS.map(([href, name]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${name}</a>`).join("\n        ")}
+      </nav>
+      <nav class="more" aria-label="Help">
+        ${HELP.map(([href, name]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${name}</a>`).join("\n        ")}
       </nav>
       <a class="source" href="https://github.com/odgradev/odgra">source on github</a>
     </div>
@@ -160,6 +167,20 @@ const pages = {
         <section><h2>Report</h2><div id="sum"></div><div id="out"><p class="empty">What the sources know appears here, worst first.</p></div><p class="fine" id="srcs"></p></section>`,
     }),
     script: "/audit.js",
+  }),
+  "docs.html": frame({
+    path: "/docs",
+    title: "Docs | Odgra",
+    description:
+      "Install the Odgra plugin, choose a machine, and use its tools, the GitHub Action and the HTTP API.",
+    body: fs.readFileSync("scripts/pages/docs.html", "utf8"),
+  }),
+  "faq.html": frame({
+    path: "/faq",
+    title: "FAQ | Odgra",
+    description:
+      "What leaves your browser, how a fork differs from a snapshot, which languages work, and other questions about Odgra.",
+    body: fs.readFileSync("scripts/pages/faq.html", "utf8"),
   }),
   "404.html": frame({
     path: "",
