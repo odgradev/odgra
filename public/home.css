@@ -516,6 +516,34 @@ h2 {
   color: var(--soft);
 }
 
+/* the token: one contract address, copied rather than typed */
+.token {
+  padding-block: 72px 88px;
+  border-top: 1px solid var(--line);
+}
+.token-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+  max-width: 900px;
+}
+.token-ca {
+  flex: 1 1 520px;
+}
+.token-ca code {
+  font-family: var(--mono);
+}
+.token-row .button {
+  display: inline-flex;
+  align-items: center;
+}
+.token .fine {
+  max-width: 900px;
+  margin-top: 16px;
+  color: var(--soft);
+}
+
 /* footer */
 .end {
   padding: 72px clamp(16px, 4vw, 48px) 20px;
