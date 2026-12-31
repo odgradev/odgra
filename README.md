@@ -149,7 +149,7 @@ codex plugin add odgra@odgra
 
 For whole projects, add the laptop machine (Windows with WSL 2, about 6 GB of disk): `npm run machine`. On a Linux computer that may be changed as root, such as a CI runner, `ODGRA_HOST_ROOT=1 npm run machine` sets it up on the computer itself. Remove it with `node laptop/machine.mjs remove`.
 
-The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `flaky`, `culprit`, `audit`, `upgrade`, `runtime`, `pr`, `preview`, `look`, `ci`, `incident`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` with `public` also lists the link on [odgra.dev/runs](https://odgra.dev/runs), where anyone can open it; `unshare` takes it off. `share`, `ci` with `fix` and the security lookups use the server in `ODGRA_URL`, `https://odgra.dev` by default; point it at `http://localhost:8787` to use your own.
+The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `flaky`, `culprit`, `audit`, `upgrade`, `runtime`, `pr`, `preview`, `look`, `ci`, `race`, `incident`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` with `public` also lists the link on [odgra.dev/runs](https://odgra.dev/runs), where anyone can open it; `unshare` takes it off. `share`, `ci` with `fix`, `race` and the security lookups use the server in `ODGRA_URL`, `https://odgra.dev` by default; point it at `http://localhost:8787` to use your own.
 
 **Worlds in the cloud.** [`cloud-engine.mjs`](plugin/server/cloud-engine.mjs) gives the same interface as the laptop machine on [Modal](https://modal.com): a world is a sandbox, saving is a snapshot of its disk, and a fork is a new sandbox from that snapshot, in about 0.3 s. `preview` shows the web server of a world: on the laptop machine through a relay of the keeper that connects from inside the world's network, behind one local address that picks the world with `?odgra_world=N`, optionally public through ngrok; on Modal through its own tunnels. Modal and ngrok are optional packages, installed once into `~/.odgra/extras`.
 
@@ -159,11 +159,13 @@ The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `k
 
 `culprit` finds the dependency update that broke a project. It compares the lock file (`package-lock.json`, pinned `requirements.txt`, `Cargo.lock`, `go.mod`, `Gemfile.lock` or `composer.lock`) with an earlier version, from git or from a world, installs both sets once so that later installs come from the cache, and then tries the new set with packages held back at their old versions, many worlds at a time. Delta debugging narrows the held back set until it cannot lose a package, so two updates that only fail together are found too. It ends with a world that has every other update.
 
-`audit` installs packages (npm, pip, Cargo, Go modules, Bundler or Composer) in a throwaway copy and watches what the install does, and lists where package code runs on purpose: install scripts, `build.rs` and procedural macros, native extensions, Composer plugins. Fake secrets are planted first, fresh for each run: SSH, AWS, gcloud, Docker and Kubernetes keys, git and PyPI tokens, wallets, a browser's saved logins and a `.env`. A watcher inside the copy uses inotify to see which of them are opened and samples `/proc` for the programs that run; afterwards the disk is searched for files written outside the project, and the keeper's connection table gives the hosts, which are checked against threat feeds. Opening a planted secret, writing a shell startup file, cron entry or PATH folder, or running a downloader or a shell from an install script is reported as DANGER.
+`audit` installs packages (npm, pip, Cargo, Go modules, Bundler or Composer) in a throwaway copy and watches what the install does, and lists where package code runs on purpose: install scripts, `build.rs` and procedural macros, native extensions, Composer plugins. Fake secrets are planted first, fresh for each run: SSH, AWS, gcloud, Docker and Kubernetes keys, git and PyPI tokens, wallets, a browser's saved logins and a `.env`. A watcher inside the copy uses inotify to see which of them are opened and samples `/proc` for the programs that run; afterwards the disk is searched for files written outside the project, and the keeper's connection table gives the hosts, which are checked against threat feeds. Opening a planted secret, writing a shell startup file, cron entry or PATH folder, or running a downloader or a shell from an install script is reported as DANGER. For npm and pip, [`guard.mjs`](plugin/server/guard.mjs) also asks about the packages named, or the project's direct ones: known malware in OSV.dev (OpenSSF Malicious Packages) and the malware advisories of GitHub, reviewed GitHub security advisories, whether the version was built and signed by its own CI (npm provenance, PyPI attestations), install scripts, and how many days ago it was published. Known malware is DANGER too. A version that lost the signature its predecessor had, gained an install script and came out in the last three days is what a hijacked release looks like, and each of those is pointed out.
 
 `incident` turns a Sentry crash into a test. It reads the latest event of the issue, finds the innermost function of the project in its stack by reading the Python files without importing them, and writes `test_sentry_<id>.py`, which calls that function with the values Sentry recorded for its parameters. When the test fails with the same exception in a world, the fix is done once it passes. Python only for now.
 
 `ci` replays a failed GitHub Actions run. It takes the latest failed run of the current branch, or the one given, reads the log of the failed job through the GitHub API, finds the step that failed and the script it ran, and runs the earlier script steps of the job and then that script in a new world, with `CI=true`. When it fails the same way, the fixes can be forked with that script as the check and the winner opened with `pr`. With `fix`, Odgra does that itself: the files the error output names and the end of the output go to the model of the server, each proposed fix runs in its own world with the failing script as the check, a second round learns from what failed, and with `pr` the passing fix becomes a draft pull request. Steps that use `${{ }}` expressions or actions are reported, not replayed.
+
+`race` asks every model of the server for one fix to the same failing check at the same time, runs each fix in its own world with that check, and lets the check decide: of the fixes that pass, the smallest change wins, and a tie goes to the faster answer. It reads the files the output names and the project files they import, so a failing test brings the code it tests. Which provider answered, whether its fix passed and which one won are added to [odgra.dev/models](https://odgra.dev/models); no code is kept.
 
 `look` takes screenshots of the worlds shown with `preview`, with the Chrome or Edge already on the computer, and says how much of each page differs from the first world, so a fix that breaks the layout shows up before it is kept. PNG files are read with `node:zlib`, without packages.
 
@@ -185,6 +187,7 @@ npx @odgra/odgra culprit "npm test"
 npx @odgra/odgra audit left-pad@1.3.0
 npx @odgra/odgra ci                # the latest failed run of this branch
 npx @odgra/odgra ci --fix --pr      # ... fixed in worlds, the winner as a draft PR
+npx @odgra/odgra race "npm test"    # one fix from every model, each in its own world
 npx @odgra/odgra machine install   # the laptop machine
 ```
 
@@ -204,6 +207,20 @@ The same tasks run in CI. The runner becomes the laptop machine itself: with `OD
 ```
 
 `flaky` fails the job when a test passes only sometimes. `culprit` compares the packages of the pull request with its base (or the previous commit) and names the update that breaks `command`. `audit` installs the project's packages, or `packages: left-pad@1.3.0`, with fake secrets planted, and fails on DANGER. The report goes to the job summary and to the outputs `report` and `found`; `fail: false` keeps the job green. Use it on runners that are thrown away after the job, since it changes the computer as root.
+
+## Odgra Bot
+
+[Odgra Bot](https://github.com/apps/odgra) is the GitHub App of the same server. Install it on a repository and it works from webhooks, with nothing to add to the workflows:
+
+- **Pull requests.** When a pull request changes `package-lock.json`, `package.json` or a pinned `requirements*.txt`, every package it adds or moves to another version is checked as `audit` checks it, and one comment sums them up. The comment is edited, not repeated, when the pull request changes again.
+- **Red CI.** When a run of a branch of the repository fails, the bot reads the failed step from the log, sends the files its output names and the files they import to the model, and opens a draft pull request with the first fix. The repository's own CI judges it; when it fails, the next fix replaces it on the same branch, three in all. The first that passes stays for review; when none does, the pull request is closed and its branch deleted. Branches of forks are left alone, since they cannot be pushed to.
+- **Flaky runs.** A failure on a commit that also passed in another run of the same workflow, or that passes when it is run again, is called flaky on the pull request, and a fix started for it is withdrawn.
+
+It asks for Contents and Pull requests (write), Actions, Checks and Metadata (read), and listens to `pull_request` and `workflow_run`. [`server/bot.js`](server/bot.js) verifies each webhook with HMAC-SHA256, queues it in a Durable Object per repository and does the work in its alarm, so GitHub gets its answer at once. To run your own, create a GitHub App with the same permissions and events, point its webhook at `/api/github`, and set `GITHUB_APP_ID`, `GITHUB_WEBHOOK_SECRET` and `GITHUB_APP_KEY`, the private key as base64 PKCS#8 DER:
+
+```sh
+openssl pkcs8 -topk8 -nocrypt -in app.private-key.pem -outform der | base64 -w0
+```
 
 ## Tests
 
@@ -240,7 +257,7 @@ They run the real thing: a real Linux in a real browser, and the packaged plugin
 ```
 guest/     Python that runs inside the machine: test runner, crash recovery, worst day, pick and check
 public/    the site; public/engine is the engine, shared by browser and Node
-server/    Cloudflare Worker: runs, live viewing, encrypted links, model calls, security intel
+server/    Cloudflare Worker: runs, live viewing, encrypted links, model calls, security intel, Odgra Bot
 plugin/    MCP server and skill for coding agents
 laptop/    the full-speed Linux machine for agents: installer and world keeper
 ci/        the GitHub Action: runs flaky, culprit or audit on a CI runner

@@ -7,6 +7,7 @@ import { q, tail } from "./packages.mjs";
 import { wires } from "./upgrade.mjs";
 import { Lookout } from "./lookout.mjs";
 import { summary as licenses } from "./licenses.mjs";
+import { lines as guardLines } from "./guard.mjs";
 
 const PROBE = "/tmp/odgra-probe";
 
@@ -182,6 +183,7 @@ export function report(v, o) {
         .map((x) => "  " + x)
         .join("\n")}${v.other.length > 20 ? `\n  and ${v.other.length - 20} more` : ""}`,
     );
+  if (o.registry) L.push(o.registry);
   if (o.licenses) L.push(o.licenses);
   if (o.failed) L.push(`\nThe install itself failed:\n${tail(o.failed, 800)}`);
   L.push(
@@ -314,6 +316,60 @@ const APT = {
   composer: "composer",
 };
 
+// ---- what the registries say ----
+// The packages named, or the direct ones of the project, at the versions that were installed.
+export function asked(kind, pk, have, manifest) {
+  if (kind === "npm") {
+    if (pk)
+      return pk
+        .map((p) => /^(@?[^@]+)@(.+)$/.exec(p))
+        .filter(Boolean)
+        .map(([, name, v]) => ({ name, version: have.find((h) => h.name === name)?.version || v }))
+        .filter((p) => /^\d/.test(p.version));
+    let j = {};
+    try {
+      j = JSON.parse(manifest || "{}");
+    } catch {}
+    const direct = new Set(
+      Object.keys({ ...j.dependencies, ...j.devDependencies, ...j.optionalDependencies }),
+    );
+    return have.filter((h) => direct.has(h.name));
+  }
+  if (kind === "pip") {
+    const plain = (n) => n.toLowerCase().replace(/[-_.]+/g, "-");
+    const named = pk
+      ? pk.map((p) => plain(p.split(/[=<>~!\[ ]/)[0]))
+      : String(manifest || "")
+          .split("\n")
+          .map((l) => /^\s*([A-Za-z0-9][\w.-]*)/.exec(l)?.[1])
+          .filter(Boolean)
+          .map(plain);
+    return have.filter((h) => named.includes(plain(h.name)));
+  }
+  return [];
+}
+export async function registry(L, kind, list) {
+  if (!list.length) return null;
+  let g;
+  try {
+    g = await L.ask("guard", { kind, packages: list.slice(0, 30) });
+  } catch (e) {
+    return { text: `\nRegistries and advisory databases: not asked (${e.message}).`, danger: [] };
+  }
+  const danger = Object.entries(g.packages)
+    .filter(([, o]) => o.level === "block")
+    .map(([k, o]) => `${k} is known malware: ${o.block.join("; ")}`);
+  const failed = Object.keys(g.failed || {});
+  return {
+    danger,
+    text: `\nRegistries and advisory databases (${g.sources.join(", ") || "none answered"}${failed.length ? `; did not answer: ${failed.join(", ")}` : ""}), ${list.length > 30 ? `first 30 of ${list.length}` : `${list.length}`} package${list.length > 1 ? "s" : ""}:\n${guardLines(
+      g,
+    )
+      .map((l) => "  " + l)
+      .join("\n")}`,
+  };
+}
+
 // ---- the run ----
 export async function audit(s, { packages, kind, folder = "", seconds }) {
   if (!s.big)
@@ -442,6 +498,17 @@ export async function audit(s, { packages, kind, folder = "", seconds }) {
         );
       } catch {}
     const lic = r.code ? "" : await licenses(kind, have);
+    const manifest =
+        !pk && ["npm", "pip"].includes(kind)
+          ? (
+              await sh(
+                `cat ${q(home + "/" + (kind === "npm" ? "package.json" : "requirements.txt"))} 2>/dev/null`,
+                10,
+              )
+            ).out
+          : "",
+      reg = await registry(L, kind, asked(kind, pk, have, manifest));
+    if (reg?.danger.length) v.danger.push(...reg.danger);
     return report(v, {
       head: `Installed ${pk ? pk.join(" ") : `the ${kind} packages of ${home}`} (exit ${r.code}, ${(r.ms / 1000).toFixed(1)} s) and watched what it did.`,
       kind,
@@ -452,6 +519,7 @@ export async function audit(s, { packages, kind, folder = "", seconds }) {
       planted: planted.length,
       failed: r.code ? r.out : null,
       licenses: lic,
+      registry: reg?.text,
     });
   });
 }

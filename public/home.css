@@ -411,6 +411,7 @@ h2 {
 .tty:has(#tty-install:checked) [data-pane="install"],
 .tty:has(#tty-flaky:checked) [data-pane="flaky"],
 .tty:has(#tty-audit:checked) [data-pane="audit"],
+.tty:has(#tty-race:checked) [data-pane="race"],
 .tty:has(#tty-editor:checked) [data-pane="editor"] {
   display: block;
 }

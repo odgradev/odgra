@@ -95,6 +95,46 @@ export function named(text, max = 8) {
     .slice(0, max);
 }
 
+// Project files that a file imports by relative path, so a failing test brings the code it tests:
+// require("./a"), import x from "../b.js", from .c import d, from pkg.mod import e (Python, from the root).
+export function linked(file, text) {
+  const dir = file.includes("/") ? file.slice(0, file.lastIndexOf("/") + 1) : "",
+    out = new Set(),
+    norm = (p) => {
+      const a = [];
+      for (const s of p.split("/"))
+        if (s === "..") a.pop();
+        else if (s && s !== ".") a.push(s);
+      return a.join("/");
+    };
+  if (/\.(m?[jt]sx?|cjs|cts|mts)$/.test(file))
+    for (const m of String(text).matchAll(
+      /(?:require\(|import\(|from\s+|import\s+)["'](\.{1,2}\/[^"']+)["']/g,
+    )) {
+      const p = norm(dir + m[1]);
+      out.add(
+        (/\.[a-z]{1,4}$/i.test(p)
+          ? [""]
+          : [".js", ".ts", ".mjs", ".cjs", ".tsx", ".jsx", "/index.js", "/index.ts"]
+        )
+          .map((x) => p + x)
+          .join("|"),
+      );
+    }
+  if (file.endsWith(".py"))
+    for (const m of String(text).matchAll(
+      /^\s*(?:from\s+(\.*)([\w.]*)\s+import|import\s+([\w.]+))/gm,
+    )) {
+      const dots = m[1] || "",
+        mod = (m[2] || m[3] || "").replace(/\./g, "/");
+      if (!mod) continue;
+      const base = dots ? norm(dir + "../".repeat(dots.length - 1) + mod) : mod;
+      out.add(`${base}.py|${base}/__init__.py`);
+    }
+  // each entry is a list of candidates, the first that exists is taken
+  return [...out].map((x) => x.split("|"));
+}
+
 // The changed middle of a file, as - and + lines: enough to read a small fix, not a full diff.
 export function sketch(file, a = "", b = "") {
   const x = a.split("\n"),

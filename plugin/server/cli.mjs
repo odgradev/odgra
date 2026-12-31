@@ -16,6 +16,7 @@ const TASKS = {
   upgrade: { first: "check", on: "laptop", project: true },
   runtime: { first: "check", on: "laptop", project: true },
   ci: { first: "run", on: "laptop", project: true },
+  race: { first: "check", on: "laptop", project: true },
   run: { first: "command", on: "small" },
 };
 const HELP = `odgra: computers that fork
@@ -28,6 +29,7 @@ const HELP = `odgra: computers that fork
   odgra runtime ["npm test"]      try the project on newer Node or Python versions
   odgra ci [run link]             replay the latest failed GitHub Actions run of this branch in a world
   odgra ci --fix [--pr]           ... then try fixes in worlds and keep the one that passes (draft PR with --pr)
+  odgra race "npm test"           ask every model for a fix at once, run each in its own world; the check picks the winner
   odgra run "uname -a"            run one command in the small emulated Linux machine
   odgra machine install|remove|status   set up the full-speed laptop machine (Windows with WSL 2, or Linux as root)
 

@@ -817,17 +817,7 @@ export class Session {
         .split("\n")
         .slice(-k)
         .join("\n");
-    const files = await this.visit(from, async (w) => {
-      const o = {};
-      for (const f of ci.named(`${out}\n${script}`)) {
-        if (!NAME.test(f)) continue;
-        const b = await bytes(w, f, 60000).catch(() => undefined);
-        if (!b) continue;
-        const s = Buffer.from(b, "base64");
-        if (!s.includes(0)) o[f] = s.toString("utf8");
-      }
-      return o;
-    });
+    const files = await this.source(from, ci.named(`${out}\n${script}`));
     if (!Object.keys(files).length)
       return "Not fixed: the output names no file of the project that could be changed. Fork with your own fixes and this script as the check.";
     const changed = (p) =>
@@ -883,6 +873,111 @@ export class Session {
     } catch (e) {
       return `${lines.join("\n")}\n\nNo pull request: ${e.message}`;
     }
+  }
+  // Text files of a world for the model: the ones named, then the project files they import, eight at most.
+  async source(id, names, most = 8) {
+    return this.visit(id, async (w) => {
+      const o = {},
+        read = async (f) => {
+          if (f in o || !NAME.test(f) || NEVER.test(f)) return false;
+          const b = await bytes(w, f, 60000).catch(() => undefined);
+          if (!b) return false;
+          const t = Buffer.from(b, "base64");
+          if (t.includes(0)) return false;
+          o[f] = t.toString("utf8");
+          return true;
+        };
+      for (const f of names) if (Object.keys(o).length < most) await read(f);
+      for (const f of Object.keys(o))
+        for (const choices of ci.linked(f, o[f]))
+          for (const c of choices) {
+            if (Object.keys(o).length >= most || c in o) break;
+            if (await read(c)) break;
+          }
+      return o;
+    });
+  }
+  // Every model of the server answers the same failing check at once, each answer runs in its own world,
+  // and the check decides. Of the fixes that pass, the smallest change wins; a tie goes to the faster answer.
+  async race({ check, files: names, seconds }) {
+    seconds ||= 300;
+    const { n, r } = await this.step(`race: ${check.split("\n")[0].slice(0, 70)}`, (w) =>
+      this.exec(w, check, seconds),
+    );
+    if (r.code === 0)
+      return `The check already passes in world ${n.id} (${r.ms} ms), so there is nothing to race.`;
+    const last = r.out.trim().split("\n").slice(-120).join("\n"),
+      files = await this.source(
+        n.id,
+        names?.length
+          ? names.map((x) => slash(x).replace(/^\/work\//, ""))
+          : ci.named(`${r.out}\n${check}`),
+      );
+    if (!Object.keys(files).length)
+      return `The check fails in world ${n.id} (exit ${r.code}), but its output names no file of the project. Give the files to change in files.`;
+    const res = await fetch(`${this.site}/api/race`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command: check, log: last, files, n: 1 }),
+      signal: AbortSignal.timeout(300000),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw Error(j.error || `${this.site} answered ${res.status}`);
+    const changed = (p) =>
+        Object.fromEntries(Object.entries(p.files).filter(([f, b]) => b !== files[f])),
+      size = (p) =>
+        Object.entries(changed(p)).reduce(
+          (s, [f, b]) => s + ci.sketch(f, files[f], b).split("\n").length - 1,
+          0,
+        ),
+      runners = j.results.filter((x) => x.proposal),
+      first = this.nodes.length;
+    if (runners.length)
+      await this.fork({
+        tries: runners.map((x) => ({
+          name: `${x.provider}: ${x.proposal.title}`,
+          files: changed(x.proposal),
+        })),
+        check,
+        seconds,
+      });
+    const worlds = this.nodes.slice(first);
+    runners.forEach((x, i) => {
+      x.world = worlds[i];
+      x.passed = worlds[i]?.status === "passed";
+      x.size = size(x.proposal);
+    });
+    const won = runners.filter((x) => x.passed).sort((a, b) => a.size - b.size || a.ms - b.ms)[0];
+    let counted = "";
+    try {
+      const c = await fetch(`${this.site}/api/race/${j.race}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          results: runners.map((x) => ({ provider: x.provider, passed: x.passed })),
+          winner: won?.provider ?? null,
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (c.ok) counted = `\nAdded to the stats at ${this.site}/models.`;
+    } catch {}
+    const sec = (ms) => `${(ms / 1000).toFixed(1)} s`,
+      rows = j.results.map((x) =>
+        x.proposal
+          ? `  ${x.provider.padEnd(11)} answered in ${sec(x.ms).padStart(6)}  world ${x.world.id} ${x.passed ? "passed" : x.world.status}, ${x.size} lines changed: ${x.proposal.title}`
+          : `  ${x.provider.padEnd(11)} no usable fix (${x.error})`,
+      );
+    const head = `The check fails in world ${n.id} (exit ${r.code}). Asked ${j.results.length} models for a fix, reading ${Object.keys(files).join(", ")}.\n\n${rows.join("\n")}\n`;
+    if (!won)
+      return `${head}\nNobody won: no fix made the check pass. The worlds are kept, so their output can be read with compare or run.${counted}`;
+    const edits = changed(won.proposal);
+    return `${head}\nWinner: ${won.provider} (${won.model}), world ${won.world.id}. ${won.proposal.why}\n${Object.keys(
+      edits,
+    )
+      .map((f) => ci.sketch(f, files[f], edits[f]))
+      .join(
+        "\n",
+      )}\n\nUse keep with world ${won.world.id} to continue there, or pr to send it.${counted}`;
   }
   async fixes(q) {
     const r = await fetch(`${this.site}/api/fixes`, {

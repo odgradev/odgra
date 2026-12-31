@@ -3,6 +3,7 @@ import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { chrome } from "../scripts/browser.mjs";
 import { FIX } from "./cases/repair.mjs";
+import { createHmac } from "node:crypto";
 const PORT = 8801,
   U = `http://localhost:${PORT}`;
 fs.mkdirSync("results", { recursive: true });
@@ -26,6 +27,8 @@ const srv = spawn(
     "RUNS_PER_IP_DAY:6",
     "--var",
     "WORKERS_AI_MODEL:off",
+    "--var",
+    "GITHUB_WEBHOOK_SECRET:e2e-secret",
     "--show-interactive-dev-session=false",
     "--env-file",
     "results/empty.env",
@@ -143,6 +146,12 @@ try {
     `${r.seen.length}/${r.sent}, median delay ${r.lag | 0}ms`,
   );
   report("answers 503 without a key", r.ai === 503, r.ai);
+  const send = (path, b) =>
+    fetch(U + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(b),
+    }).then((x) => x.status);
   const fixes = (b) =>
     fetch(U + "/api/fixes", {
       method: "POST",
@@ -156,6 +165,45 @@ try {
   report(
     "fixes answers 503 without a key",
     (await fixes({ command: "npm test", log: "x", files: { "src/a.js": "a" } })) === 503,
+  );
+  report(
+    "race refuses a bad request and answers 503 without models",
+    (await send("/api/race", { command: "npm test", log: "x", files: {} })) === 400 &&
+      (await send("/api/race", { command: "npm test", log: "x", files: { "a.js": "a" } })) === 503,
+  );
+  report(
+    "race results need a race the server started",
+    (await send("/api/race/" + "c".repeat(20), {
+      results: [{ provider: "claude", passed: true }],
+      winner: "claude",
+    })) === 409,
+  );
+  const board = await fetch(U + "/api/models");
+  report("model board", board.ok && Array.isArray((await board.json()).models));
+  const hook = (event, body, secret = "e2e-secret") =>
+    fetch(U + "/api/github", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-GitHub-Event": event,
+        "X-Hub-Signature-256": "sha256=" + createHmac("sha256", secret).update(body).digest("hex"),
+      },
+      body,
+    }).then((x) => x.status);
+  report(
+    "GitHub webhook checks the signature and ignores what it does not handle",
+    (await hook("ping", '{"zen":"x"}')) === 200 &&
+      (await hook("ping", '{"zen":"x"}', "wrong")) === 401 &&
+      (await hook(
+        "pull_request",
+        JSON.stringify({
+          action: "closed",
+          number: 1,
+          pull_request: { head: { ref: "x" } },
+          repository: { full_name: "o/r" },
+          installation: { id: 1 },
+        }),
+      )) === 200,
   );
   const svg = await fetch(U + "/api/badge/flaky/16");
   report(

@@ -1,6 +1,6 @@
 {
   "name": "odgra",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Computers that fork: a Linux machine in a browser tab or in Node that can be split, rewound and shared as a link.",
   "homepage": "https://odgra.dev",
   "repository": "github:odgradev/odgra",

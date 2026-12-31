@@ -756,6 +756,19 @@ tr:last-child td {
     white-space: normal;
   }
 }
+/* model race */
+.scroll {
+  overflow-x: auto;
+  margin-top: 16px;
+}
+.board td .soft {
+  color: var(--soft);
+  font: 12px var(--mono);
+}
+.board td.win {
+  color: var(--accent);
+  font-weight: 700;
+}
 /* shared runs */
 .gallery {
   display: grid;
@@ -787,7 +800,7 @@ tr:last-child td {
   margin-top: 6px;
   color: var(--accent);
 }
-@media (max-width: 1400px) {
+@media (max-width: 1520px) {
   .top {
     flex-wrap: nowrap;
     padding-block: 6px;

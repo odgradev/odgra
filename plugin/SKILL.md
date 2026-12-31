@@ -1,6 +1,6 @@
 ---
 name: odgra
-description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, flaky, culprit, audit, upgrade, runtime, pr, preview, look, ci, incident, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version, to find flaky tests or the dependency update that broke a project, to see what installing a package does before it runs on the real computer, to turn a Sentry crash into a failing test, or when a GitHub Actions run failed.
+description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, flaky, culprit, audit, upgrade, runtime, pr, preview, look, ci, race, incident, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version, to find flaky tests or the dependency update that broke a project, to see what installing a package does before it runs on the real computer, to turn a Sentry crash into a failing test, or when a GitHub Actions run failed.
 ---
 
 # Odgra: a computer that forks
@@ -48,7 +48,7 @@ If the laptop machine is not installed or this computer is slow, `machine` with 
 
 ## Pull requests
 
-Before installing a package that is new to the project, little known or suspicious, call `audit` with it on the laptop machine. If the result has DANGER lines, do not install it on the real computer, and tell the user what it did.
+Before installing a package that is new to the project, little known or suspicious, call `audit` with it on the laptop machine. If the result has DANGER lines, do not install it on the real computer, and tell the user what it did. Its registry lines matter too: `look` on a version that lost the CI signature of the version before it, gained an install script or came out days ago is worth saying, even when the install itself was quiet.
 
 When the project broke after packages were updated, `put` it on the laptop machine and call `culprit` with its test command (npm, pip, Cargo, Go, Bundler and Composer lock files); pass `before` when the old versions are not in git HEAD. Offer the world it leaves to hold that package back, or adapt the code to the new version.
 
@@ -57,6 +57,8 @@ When a test fails only sometimes, or before trusting a test suite that has faile
 When the user points at a Sentry issue or a crash in production, `put` the project and call `incident` with the link or id (or nothing for the latest one). If it says the crash was reproduced, fix the code in that world until the test it names passes, run the other tests too, and offer to keep the fix together with the test. If no frame matched, use the stack it shows to write the test by hand.
 
 When CI failed on GitHub, choose the laptop machine, `put` the project and call `ci` (with the run link if the user gave one). If it is reproduced, `fork` the plausible fixes with the script it names as the check, then offer `pr` for the world that passes. When the user wants Odgra to find the fix itself, call `ci` with `fix` (and `pr` only if they asked for a pull request). If it is not reproduced, say what it suspects is missing instead of guessing a fix.
+
+When the user wants several models to try a failing check, or asks which model fixes it best, call `race` with the check (and `files` when the output names none). Report the winner and its change, and `keep` its world only if the user wants it. "Nobody won" means no fix passed; read the worlds with `compare` before trying your own.
 
 Only when the user asks for one: call `pr` with the world, the files and a short title and body. If it refuses because of a key, remove the key in a new world and use that one. Give the user the link.
 

@@ -288,9 +288,10 @@ full disk   46 → 0 bytes
           >
           <input type="radio" name="tty" id="tty-flaky" /><label for="tty-flaky">flaky</label>
           <input type="radio" name="tty" id="tty-audit" /><label for="tty-audit">audit</label>
+          <input type="radio" name="tty" id="tty-race" /><label for="tty-race">race</label>
           <input type="radio" name="tty" id="tty-editor" /><label for="tty-editor">editor</label>
         </div>
-        <span>odgra 0.3.0, real output</span>
+        <span>odgra 0.4.0, real output</span>
       </div>
       <pre
         class="code pane"
@@ -308,6 +309,7 @@ full disk   46 → 0 bytes
 <span class="o">  odgra runtime ["npm test"]      try the project on newer Node or Python versions</span>
 <span class="o">  odgra ci [run link]             replay the latest failed GitHub Actions run of this branch in a world</span>
 <span class="o">  odgra ci --fix [--pr]           ... then try fixes in worlds and keep the one that passes (draft PR with --pr)</span>
+<span class="o">  odgra race "npm test"           ask every model for a fix at once, run each in its own world; the check picks the winner</span>
 <span class="o">  odgra run "uname -a"            run one command in the small emulated Linux machine</span>
 <span class="o">  odgra machine install|remove|status   set up the full-speed laptop machine (Windows with WSL 2, or Linux as root)</span>
 
@@ -334,15 +336,41 @@ full disk   46 → 0 bytes
         data-pane="audit"
         tabindex="0"
       ><code><span class="p">$</span> <span class="c">npx @odgra/odgra audit ms@2.1.3 left-pad@1.3.0</span>
-<span class="o">Installed ms@2.1.3 left-pad@1.3.0 (exit 0, 0.8 s) and watched what it did.</span>
+<span class="o">Installed ms@2.1.3 left-pad@1.3.0 (exit 0, 1.1 s) and watched what it did.</span>
 
 <span class="o">Nothing alarming: no planted secret was opened, nothing was written where code runs on its own, and no program that downloads or opens shells ran.</span>
 
 <span class="o">No package has an install script.</span>
 <span class="o">While installing, the packages reached only their registries.</span>
-<span class="hi">Licenses of 2 installed packages (ClearlyDefined): WTFPL 1, MIT 1. All permissive.</span>
+
+<span class="hi">Registries and advisory databases (github, npm, osv), 2 packages:</span>
+<span class="o">  ok      ms@2.1.3</span>
+<span class="o">  ok      left-pad@1.3.0</span>
+<span class="o">Licenses of 2 installed packages (ClearlyDefined): WTFPL 1, MIT 1. All permissive.</span>
 
 <span class="o">Watched in a throwaway copy with 14 fake secrets planted; programs are sampled every few milliseconds, so very short ones can slip by. Your worlds are unchanged.</span><span class="cursor" aria-hidden="true"></span></code></pre>
+      <pre
+        class="code pane"
+        data-pane="race"
+        tabindex="0"
+      ><code><span class="p">$</span> <span class="c">npx @odgra/odgra race "npm test"</span>
+<span class="o">World 1: copied 3 files (0.0 MB) to /work</span>
+<span class="o">The check fails in world 2 (exit 1). Asked 7 models for a fix, reading price.test.js, price.js.</span>
+
+<span class="o">  claude      answered in  3.1 s  world 3 passed, 2 lines changed: Treat discount as percentage and round</span>
+<span class="o">  mistral     no usable fix (mistral 402)</span>
+<span class="o">  gemini      answered in  5.5 s  world 4 passed, 2 lines changed: Apply percentage discount and round to cents</span>
+<span class="o">  cerebras    answered in  0.8 s  world 5 passed, 2 lines changed: Apply percentage discount and round to cents</span>
+<span class="o">  nvidia      answered in  1.5 s  world 6 failed, 2 lines changed: discount not divided by 100</span>
+<span class="o">  groq        answered in  0.9 s  world 7 passed, 2 lines changed: Fix discount calculation and rounding</span>
+<span class="o">  workers-ai  answered in  5.3 s  world 8 passed, 2 lines changed: Correct discount calculation and rounding</span>
+
+<span class="hi">Winner: cerebras (qwen-3.8-27b), world 5. The discount argument is a percentage, so divide by 100 and round the final cent total.</span>
+<span class="o">  price.js, line 5:</span>
+<span class="o">    -   return sum - sum * discount;</span>
+<span class="o">    +   return Math.round(sum - (sum * discount) / 100);</span>
+
+<span class="o">Use keep with world 5 to continue there, or pr to send it.</span><span class="cursor" aria-hidden="true"></span></code></pre>
       <pre
         class="code pane"
         data-pane="editor"

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Model race | Odgra</title>
+    <meta
+      name="description"
+      content="Which models fix failing checks: every race asks each model for one fix and runs them all in separate worlds."
+    />
+    <meta name="theme-color" content="#050505" />
+    <link rel="canonical" href="https://odgra.dev/models" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Odgra" />
+    <meta property="og:url" content="https://odgra.dev/models" />
+    <meta property="og:title" content="Model race | Odgra" />
+    <meta
+      property="og:description"
+      content="Which models fix failing checks: every race asks each model for one fix and runs them all in separate worlds."
+    />
+    <meta property="og:image" content="https://odgra.dev/og.png?v=2" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Odgra: computers that fork. Try every guess, keep one."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="/fonts/schibsted-grotesk.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="top">
+      <a class="brand" href="/"
+        ><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+          <defs>
+            <radialGradient id="glass" cx="0.36" cy="0.3" r="0.78">
+              <stop offset="0" stop-color="#6a6d71" />
+              <stop offset="0.55" stop-color="#3a3c3f" />
+              <stop offset="1" stop-color="#1f2022" />
+            </radialGradient>
+            <linearGradient id="kept" x1="0.15" y1="0.1" x2="0.85" y2="0.95">
+              <stop offset="0" stop-color="#f4f2ed" />
+              <stop offset="0.6" stop-color="#d9d7d1" />
+              <stop offset="1" stop-color="#a9a7a2" />
+            </linearGradient>
+          </defs>
+          <mask id="cut">
+            <circle cx="32" cy="32" r="31" fill="#fff" />
+            <path
+              d="M33 1Q15 16 11 44Q32 53 59 41.500Q53 13 33 1ZM11 44Q12 55 18 62M11 44Q4 41 0 35M59 41.500Q58 50 53 57M59 41.500Q63 38 64 35"
+              fill="#000"
+              stroke="#000"
+              stroke-width="3"
+              stroke-linejoin="round"
+            />
+          </mask>
+          <circle cx="32" cy="32" r="31" fill="url(#glass)" mask="url(#cut)" />
+          <path
+            d="M33 2.500Q16 17 12.500 43Q32 51 57.500 40.500Q51.500 14 33 2.500Z"
+            fill="url(#kept)"
+          /></svg
+        >Odgra</a
+      >
+      <nav aria-label="Tools">
+        <a href="/computer">Computer</a>
+        <a href="/alive">Keep it running</a>
+        <a href="/check">Check code</a>
+        <a href="/fix">Fix a bug</a>
+        <a href="/storm">Worst day</a>
+        <a href="/audit">Audit</a>
+      </nav>
+      <nav class="help" aria-label="Help">
+        <a href="/runs">runs</a>
+        <a href="/models" aria-current="page">models</a>
+        <a href="/docs">docs</a>
+        <a href="/faq">faq</a>
+        <a href="https://x.com/odgradev" rel="me">x</a>
+      </nav>
+      <a class="source" href="https://github.com/odgradev/odgra">source on github</a>
+      <details class="menu">
+        <summary>menu</summary>
+        <nav aria-label="Pages">
+          <a href="/computer">computer</a>
+          <a href="/alive">keep it running</a>
+          <a href="/check">check code</a>
+          <a href="/fix">fix a bug</a>
+          <a href="/storm">worst day</a>
+          <a href="/audit">audit</a>
+          <a href="/runs">runs</a>
+          <a href="/models" aria-current="page">models</a>
+          <a href="/docs">docs</a>
+          <a href="/faq">faq</a>
+          <a href="https://x.com/odgradev" rel="me">x @odgradev</a>
+          <a href="https://github.com/odgradev/odgra">source on github</a>
+        </nav>
+      </details>
+    </div>
+    <main class="tool">
+      <header>
+        <h1>Model race</h1>
+        <p>
+          Every <code>odgra race</code> asks each model for one fix to the same failing check, runs
+          every fix in its own world, and lets the check decide. Of the fixes that pass, the
+          smallest change wins; a tie goes to the faster answer.
+        </p>
+      </header>
+      <div class="bar"><span id="st" role="status">Loading</span></div>
+      <div class="scroll">
+        <table class="board">
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>Races</th>
+              <th>Answered</th>
+              <th>Passed the check</th>
+              <th>Won</th>
+              <th>Answer time</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="fine">
+        Counted from races people ran on their own projects: which provider answered, whether its
+        fix passed and which one won. No code is kept. A key that was refused (billing, access) is
+        not counted against the model. Run one: <code>npx @odgra/odgra race "npm test"</code>
+      </p>
+    </main>
+    <script type="module" src="/models.js"></script>
+  </body>
+</html>

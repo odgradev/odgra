@@ -41,6 +41,7 @@ npx @odgra/odgra audit left-pad@1.3.0         # what installing a package touche
 npx @odgra/odgra upgrade "npm test"           # fix vulnerable packages, judged by your tests
 npx @odgra/odgra runtime "npm test"           # the newest Node or Python your project works on
 npx @odgra/odgra ci --fix                     # replay the failed GitHub Actions run, try fixes in worlds
+npx @odgra/odgra race "npm test"              # one fix from every model, each in its own world
 npx @odgra/odgra run "uname -a"               # one command in the small emulated Linux machine
 ```
 

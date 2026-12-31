@@ -1,8 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
-import { ideas, ciFixes, available } from "./ideas.js";
+import { ideas, ciFixes, available, racers } from "./ideas.js";
 import { rivals, signatures } from "./rivals.js";
 import { known } from "./audit.js";
 import * as intel from "../plugin/server/intel.mjs";
+import { guard } from "../plugin/server/guard.mjs";
+import { webhook } from "./bot.js";
+export { Bot } from "./bot.js";
 // Intel answers are kept in the edge cache, so the free quotas of the sources last.
 const edge = () => {
   const key = (k) => new Request("https://intel.odgra.dev/" + encodeURIComponent(k));
@@ -96,6 +99,43 @@ export const okFiles = (o, max) =>
       v.length <= 60000,
   ) &&
   JSON.stringify(o).length <= 120000;
+// The body of a fix request for a failed script: any language, so paths are checked by shape only.
+export function ciQuery(b) {
+  const files = b.files,
+    okPath = (k) =>
+      typeof k === "string" &&
+      k.length < 200 &&
+      /^[\w.@+-]+(\/[\w.@+-]+)*$/.test(k) &&
+      !k.split("/").some((s) => s === ".." || s === ".");
+  if (
+    typeof b.command !== "string" ||
+    !b.command.trim() ||
+    b.command.length > 4000 ||
+    typeof b.log !== "string" ||
+    b.log.length > 20000 ||
+    !files ||
+    typeof files !== "object" ||
+    Array.isArray(files) ||
+    !Object.keys(files).length ||
+    Object.keys(files).length > 12 ||
+    !Object.entries(files).every(
+      ([k, v]) => okPath(k) && typeof v === "string" && v.length <= 60000,
+    ) ||
+    JSON.stringify(files).length > 200000
+  )
+    return null;
+  const tried = (Array.isArray(b.tried) ? b.tried : [])
+    .slice(0, 12)
+    .filter((t) => typeof t?.title === "string")
+    .map((t) => ({ title: t.title, out: String(t.out || "") }));
+  return {
+    command: b.command,
+    log: b.log,
+    files,
+    tried,
+    n: Math.max(1, Math.min(6, b.n | 0 || 3)),
+  };
+}
 const bearer = (r) => (r.headers.get("Authorization") || "").replace(/^Bearer /, "");
 
 export default {
@@ -112,6 +152,7 @@ export default {
             day() + (env.IP_SALT || "odgra") + (req.headers.get("CF-Connecting-IP") || "local"),
           )
         ).slice(0, 16);
+      if (p[1] === "github" && req.method === "POST") return webhook(req, env);
       if (p[1] === "health")
         return json({
           ok: true,
@@ -171,6 +212,26 @@ export default {
           b.files.every((x) => typeof x?.filename === "string" && typeof x?.document === "string")
         )
           r = () => intel.secrets(env, b.files, opts);
+        else if (
+          kind === "guard" &&
+          ["npm", "pip"].includes(b.kind) &&
+          list(b.packages, 30) &&
+          b.packages.every(
+            (x) =>
+              typeof x?.name === "string" &&
+              typeof x?.version === "string" &&
+              (x.from === undefined || x.from === null || typeof x.from === "string"),
+          )
+        )
+          r = async () => {
+            const c = edge(),
+              k = `guard:${b.kind}:${b.packages.map((x) => `${x.name}@${x.version}<${x.from || ""}`).join(",")}`,
+              hit = await c.get(k);
+            if (hit) return hit;
+            const g = await guard(b.kind, b.packages, { token: env.GITHUB_TOKEN });
+            if (!Object.keys(g.failed).length) await c.put(k, g, 6 * 3600e3);
+            return g;
+          };
         else return oops(400, "bad intel request");
         if (!(await hub.spend("intel:" + ip, +env.INTEL_PER_IP_DAY || 400)))
           return oops(429, "daily intel limit reached");
@@ -283,56 +344,73 @@ export default {
         }
       }
       if (p[1] === "fixes" && req.method === "POST") {
-        // fixes for a failed CI script, asked by odgra ci --fix; any language, so paths are checked by shape only
-        const b = await body(req),
-          n = Math.max(1, Math.min(6, b.n | 0 || 3)),
-          files = b.files;
-        const okPath = (k) =>
-          typeof k === "string" &&
-          k.length < 200 &&
-          /^[\w.@+-]+(\/[\w.@+-]+)*$/.test(k) &&
-          !k.split("/").some((s) => s === ".." || s === ".");
-        if (
-          typeof b.command !== "string" ||
-          !b.command.trim() ||
-          b.command.length > 4000 ||
-          typeof b.log !== "string" ||
-          b.log.length > 20000 ||
-          !files ||
-          typeof files !== "object" ||
-          Array.isArray(files) ||
-          !Object.keys(files).length ||
-          Object.keys(files).length > 12 ||
-          !Object.entries(files).every(
-            ([k, v]) => okPath(k) && typeof v === "string" && v.length <= 60000,
-          ) ||
-          JSON.stringify(files).length > 200000
-        )
-          return oops(400, "send the failing script, its output and 1 to 12 files");
+        // fixes for a failed CI script, asked by odgra ci --fix
+        const q = ciQuery(await body(req));
+        if (!q) return oops(400, "send the failing script, its output and 1 to 12 files");
         if (!available(env).length) return oops(503, "no AI key configured");
         if (
           !(await hub.spend("ai:" + ip, +env.AI_PER_IP_DAY)) ||
           !(await hub.spend("ai", +env.AI_PER_DAY))
         )
           return oops(429, "daily AI limit reached");
-        const tried = (Array.isArray(b.tried) ? b.tried : [])
-            .slice(0, 12)
-            .filter((t) => typeof t?.title === "string")
-            .map((t) => ({ title: t.title, out: String(t.out || "") })),
-          budget = { left: () => hub.budget(+env.CLAUDE_USD_PER_DAY), add: (x) => hub.paid(x) };
+        const budget = { left: () => hub.budget(+env.CLAUDE_USD_PER_DAY), add: (x) => hub.paid(x) };
         try {
-          return json(
-            await ciFixes(
-              env,
-              { command: b.command, log: b.log, files, tried, n },
-              undefined,
-              budget,
-            ),
-          );
+          return json(await ciFixes(env, q, undefined, budget));
         } catch (e) {
           return oops(e.status || 502, "the model gave no usable answer");
         }
       }
+      if (p[1] === "race" && p.length === 2 && req.method === "POST") {
+        // one fix from every model at once, asked by odgra race; the worlds of the plugin decide
+        const q = ciQuery(await body(req));
+        if (!q) return oops(400, "send the failing script, its output and 1 to 12 files");
+        const who = racers(env);
+        if (who.length < 2) return oops(503, "a race needs two models or more");
+        if (
+          !(await hub.spend("ai:" + ip, +env.AI_PER_IP_DAY)) ||
+          !(await hub.spend("ai", +env.AI_PER_DAY))
+        )
+          return oops(429, "daily AI limit reached");
+        const budget = { left: () => hub.budget(+env.CLAUDE_USD_PER_DAY), add: (x) => hub.paid(x) },
+          results = await Promise.all(
+            who.map(async (id) => {
+              const t = Date.now();
+              try {
+                const o = await ciFixes(env, { ...q, n: 1 }, undefined, budget, id);
+                return { provider: id, model: o.model, ms: o.ms, proposal: o.proposals[0] };
+              } catch (e) {
+                return { provider: id, ms: Date.now() - t, error: e.message.slice(0, 160) };
+              }
+            }),
+          ),
+          id = rand(10);
+        await hub.race(
+          id,
+          results
+            .filter((r) => r.proposal)
+            .map((r) => ({ provider: r.provider, model: r.model, ms: r.ms })),
+          // a refused key (billing, access) says nothing about the model
+          results.filter((r) => r.proposal || !/ 40[123]\b/.test(r.error)).map((r) => r.provider),
+        );
+        return json({ race: id, results });
+      }
+      if (p[1] === "race" && ID.test(p[2] || "") && req.method === "POST") {
+        // what the worlds said about each answer of a race; told once
+        const b = await body(req);
+        if (
+          !list(b.results, 12) ||
+          !b.results.every(
+            (r) => typeof r?.provider === "string" && typeof r.passed === "boolean",
+          ) ||
+          (b.winner !== null && typeof b.winner !== "string")
+        )
+          return oops(400, "send results of provider and passed, and the winner or null");
+        return (await hub.score(p[2], b.results, b.winner))
+          ? json({ counted: true, path: "/models" })
+          : oops(409, "this race is unknown or was already counted");
+      }
+      if (p[1] === "models" && req.method === "GET")
+        return json(await hub.models(), 200, "public, max-age=60");
       if (p[1] !== "runs") return oops(404, "not found");
       if (p.length === 2) {
         if (req.method !== "POST") return oops(405, "method not allowed");
@@ -652,8 +730,65 @@ export class Hub extends DurableObject {
     super(c, e);
     this.sql = c.storage.sql;
     this.sql.exec(
-      "CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, title TEXT, state TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS used(d TEXT, k TEXT, n INTEGER, PRIMARY KEY(d,k)); CREATE TABLE IF NOT EXISTS gallery(id TEXT PRIMARY KEY, key TEXT, page TEXT, title TEXT, at INTEGER, until INTEGER)",
+      "CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, title TEXT, state TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS used(d TEXT, k TEXT, n INTEGER, PRIMARY KEY(d,k)); CREATE TABLE IF NOT EXISTS gallery(id TEXT PRIMARY KEY, key TEXT, page TEXT, title TEXT, at INTEGER, until INTEGER); CREATE TABLE IF NOT EXISTS race(id TEXT PRIMARY KEY, who TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS model(provider TEXT, model TEXT, races INTEGER, answered INTEGER, passed INTEGER, wins INTEGER, ms INTEGER, PRIMARY KEY(provider, model))",
     );
+  }
+  // A race asks every model; those that answered wait for the verdict of the worlds, for a day at most.
+  race(id, answered, asked) {
+    this.sql.exec("DELETE FROM race WHERE at<?", Date.now() - 864e5);
+    this.sql.exec("INSERT INTO race VALUES(?,?,?)", id, JSON.stringify(answered), Date.now());
+    for (const p of asked) {
+      const a = answered.find((x) => x.provider === p);
+      this.sql.exec(
+        "INSERT INTO model VALUES(?,?,1,?,0,0,?) ON CONFLICT(provider, model) DO UPDATE SET races=races+1, answered=answered+excluded.answered, ms=ms+excluded.ms",
+        p,
+        a?.model || "",
+        a ? 1 : 0,
+        a?.ms || 0,
+      );
+    }
+  }
+  score(id, results, winner) {
+    const r = this.sql.exec("SELECT who FROM race WHERE id=?", id).toArray()[0];
+    if (!r) return false;
+    this.sql.exec("DELETE FROM race WHERE id=?", id);
+    const who = JSON.parse(r.who);
+    for (const a of who) {
+      const passed = results.some((x) => x.provider === a.provider && x.passed);
+      this.sql.exec(
+        "UPDATE model SET passed=passed+?, wins=wins+? WHERE provider=? AND model=?",
+        passed ? 1 : 0,
+        passed && winner === a.provider ? 1 : 0,
+        a.provider,
+        a.model,
+      );
+    }
+    return true;
+  }
+  // per provider, every model it ran under summed; the model is the latest one seen
+  models() {
+    const rows = this.sql.exec("SELECT * FROM model").toArray(),
+      by = {};
+    for (const x of rows) {
+      const o = (by[x.provider] ??= {
+        provider: x.provider,
+        model: "",
+        races: 0,
+        answered: 0,
+        passed: 0,
+        wins: 0,
+        ms: 0,
+      });
+      for (const k of ["races", "answered", "passed", "wins", "ms"]) o[k] += x[k];
+      if (x.model) o.model = x.model;
+    }
+    return {
+      models: Object.values(by)
+        .map(({ ms, ...o }) => ({ ...o, avgMs: o.answered ? Math.round(ms / o.answered) : null }))
+        .sort(
+          (a, b) => b.wins - a.wins || b.passed - a.passed || a.provider.localeCompare(b.provider),
+        ),
+    };
   }
   show({ id, key, page, title, until }) {
     this.sql.exec(

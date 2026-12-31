@@ -2,6 +2,7 @@
 // be reached, the same lookups run here with the keys in this process's environment, if any: the sources
 // without a key (CISA KEV, deps.dev, OpenSSF Scorecard, the registries) always work.
 import * as intel from "./intel.mjs";
+import { guard } from "./guard.mjs";
 
 const cache = intel.memory(),
   direct = {
@@ -15,6 +16,7 @@ const cache = intel.memory(),
       }),
     hosts: (b) => intel.hosts(process.env, b.hosts, { cache }),
     secrets: (b) => intel.secrets(process.env, b.files, { cache }),
+    guard: (b) => guard(b.kind, b.packages, { token: process.env.GITHUB_TOKEN }),
   };
 
 export class Lookout {

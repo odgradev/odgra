@@ -18,6 +18,7 @@
     <a href="#example">an example</a>
     <a href="#env">settings</a>
     <a href="#action">github action</a>
+    <a href="#bot">odgra bot</a>
     <a href="#api">http api</a>
     <a href="#self-host">run it yourself</a>
   </nav>
@@ -133,6 +134,7 @@ npx @odgra/odgra upgrade "npm test"
 npx @odgra/odgra runtime "npm test"
 npx @odgra/odgra ci https://github.com/you/app/actions/runs/123
 npx @odgra/odgra ci --fix --pr
+npx @odgra/odgra race "npm test"
 npx @odgra/odgra run "uname -a"
 npx @odgra/odgra machine install</pre>
       <p>
@@ -311,7 +313,10 @@ npx @odgra/odgra machine install</pre>
               Install packages in a throwaway copy with fake secrets planted and report what the
               install opens, writes, runs and reaches. npm, pip, Cargo, Go, Bundler, Composer. For
               npm and pip it also lists the licenses of what was installed (ClearlyDefined) and
-              points out copyleft, source-available and unknown ones.
+              points out copyleft, source-available and unknown ones, and asks the registries about
+              each named or direct package: known malware (OSV.dev, GitHub), reviewed advisories,
+              whether the version was signed by its own CI (npm provenance, PyPI attestations),
+              install scripts and how new it is.
               <div class="args">packages, kind, folder, seconds</div>
             </td>
           </tr>
@@ -371,6 +376,16 @@ npx @odgra/odgra machine install</pre>
               names, each runs in its own world with the failing script as the check, and with
               <code>pr</code> the one that passes becomes a draft pull request.
               <div class="args">run, repo, seconds, project, fix, tries, pr</div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>race</code></td>
+            <td>
+              Ask every model of the server for one fix to the same failing check at once, run each
+              in its own world with that check, and let the check decide: of the fixes that pass,
+              the smallest change wins. The result goes to <a href="/models">/models</a>, without
+              code.
+              <div class="args">check, files, seconds</div>
             </td>
           </tr>
           <tr>
@@ -560,6 +575,48 @@ npx @odgra/odgra machine install</pre>
       </p>
     </section>
 
+    <section id="bot">
+      <h2>Odgra Bot</h2>
+      <p>
+        <a href="https://github.com/apps/odgra">Odgra Bot</a> is the GitHub App of this server.
+        Install it on a repository; nothing goes into the workflows.
+      </p>
+      <table>
+        <tbody>
+          <tr>
+            <td>pull request</td>
+            <td>
+              Packages it adds or moves to another version in <code>package-lock.json</code>,
+              <code>package.json</code> or a pinned <code>requirements*.txt</code> are checked as
+              <code>audit</code> checks them, in one comment that is edited as the pull request
+              changes.
+            </td>
+          </tr>
+          <tr>
+            <td>red CI</td>
+            <td>
+              The failed step is read from the log, and the model proposes three fixes from the files
+              its output names and the files they import. They are tried one after another on a
+              draft pull request, judged by the repository's own CI. The first that passes stays for
+              review; if none does, the pull request is closed and its branch deleted. Branches of
+              forks are left alone.
+            </td>
+          </tr>
+          <tr>
+            <td>flaky run</td>
+            <td>
+              A failure on a commit that also passed, or that passes when it runs again, is called
+              flaky on the pull request, and a fix started for it is withdrawn.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        It asks for Contents and Pull requests (write), Actions, Checks and Metadata (read), and
+        listens to <code>pull_request</code> and <code>workflow_run</code>.
+      </p>
+    </section>
+
     <section id="api">
       <h2>HTTP API</h2>
       <p>
@@ -617,6 +674,20 @@ curl -X POST https://odgra.dev/api/intel/osv \
         <code>{command, log, files: {path: text}, n, tried}</code>, up to 12 files. The answer lists
         proposals with a title, a reason and the full new text of each file; nothing is run on the
         server.
+      </p>
+      <h3><code>POST /api/race</code></h3>
+      <p>
+        The same body as <code>/api/fixes</code>; every model answers with one fix, as used by
+        <code>race</code>. The answer has a <code>race</code> id and the result of each model. Send
+        what the check said with <code>POST /api/race/{id}</code> as
+        <code>{results: [{provider, passed}], winner}</code>, once, and read the board with
+        <code>GET /api/models</code>.
+      </p>
+      <h3><code>POST /api/intel/guard</code></h3>
+      <p>
+        <code>{kind: "npm"|"pip", packages: [{name, version, from}]}</code>, up to 30: known malware,
+        reviewed advisories, signed by its own CI, install scripts and age of each version, compared
+        with <code>from</code> when given.
       </p>
       <h3><code>GET /api/gallery</code></h3>
       <p>

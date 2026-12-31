@@ -12,6 +12,7 @@ const TOOLS = [
 ];
 const HELP = [
   ["/runs", "runs"],
+  ["/models", "models"],
   ["/docs", "docs"],
   ["/faq", "faq"],
 ];
@@ -189,6 +190,19 @@ const pages = {
       <p class="fine">To add yours: on <a href="/computer">the computer page</a>, under Your links, choose Show on /runs. From an agent, share with public. Links expire after 30 days and leave this list with them.</p>
     </main>`,
     script: "/runs.js",
+  }),
+  "models.html": frame({
+    path: "/models",
+    title: "Model race | Odgra",
+    description:
+      "Which models fix failing checks: every race asks each model for one fix and runs them all in separate worlds.",
+    body: `<main class="tool">
+      <header><h1>Model race</h1><p>Every <code>odgra race</code> asks each model for one fix to the same failing check, runs every fix in its own world, and lets the check decide. Of the fixes that pass, the smallest change wins; a tie goes to the faster answer.</p></header>
+      <div class="bar"><span id="st" role="status">Loading</span></div>
+      <div class="scroll"><table class="board"><thead><tr><th>Model</th><th>Races</th><th>Answered</th><th>Passed the check</th><th>Won</th><th>Answer time</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <p class="fine">Counted from races people ran on their own projects: which provider answered, whether its fix passed and which one won. No code is kept. A key that was refused (billing, access) is not counted against the model. Run one: <code>npx @odgra/odgra race "npm test"</code></p>
+    </main>`,
+    script: "/models.js",
   }),
   "docs.html": frame({
     path: "/docs",

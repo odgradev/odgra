@@ -189,7 +189,7 @@ export const T = {
     safe,
   ],
   audit: [
-    "Watch what installing packages does, before they reach the real computer. Installs the project's packages (npm, pip, Cargo, Go modules, Bundler or Composer), or the packages named, in a throwaway copy with fake secrets planted (SSH, cloud and registry keys, tokens, wallets, a browser's saved logins, a .env file), and reports every planted secret that was opened, files written where code runs on its own (shell startup files, cron, PATH folders), programs that download or open shells, hosts reached beyond the registries and checked against threat feeds, and every install script, build script, native extension or plugin. The package manager must be installed in the world (apt-get for cargo, golang-go, ruby-bundler or composer). Needs the laptop or cloud machine; hosts are seen on the laptop machine only. Changes no world.",
+    "Watch what installing packages does, before they reach the real computer. Installs the project's packages (npm, pip, Cargo, Go modules, Bundler or Composer), or the packages named, in a throwaway copy with fake secrets planted (SSH, cloud and registry keys, tokens, wallets, a browser's saved logins, a .env file), and reports every planted secret that was opened, files written where code runs on its own (shell startup files, cron, PATH folders), programs that download or open shells, hosts reached beyond the registries and checked against threat feeds, and every install script, build script, native extension or plugin. For npm and pip it also asks the registries and advisory databases about the packages named, or the project's direct ones: known malware (OSV.dev, GitHub), reviewed advisories, whether the version was signed by its own CI (npm provenance, PyPI attestations) and how new it is. The package manager must be installed in the world (apt-get for cargo, golang-go, ruby-bundler or composer). Needs the laptop or cloud machine; hosts are seen on the laptop machine only. Changes no world.",
     obj(
       {
         packages: arr(
@@ -270,6 +270,22 @@ export const T = {
         "With fix: open the passing fix as a draft pull request. Needs GITHUB_TOKEN with write access",
       ),
     }),
+    { destructiveHint: false, openWorldHint: true },
+  ],
+  race: [
+    "Race models on one failing check: runs the check in a new world, sends the files its output names and the end of the output to the Odgra server, which asks every model it has for one fix at the same time, then runs each fix in its own world with the same check. The check decides: of the fixes that pass, the smallest change wins. Reports each model, how long it took to answer and whether its fix passed, and adds the result to the public stats on odgra.dev/models (provider names and pass or fail only, no code). Any language; the tools the check needs must be in the world. Changes nothing outside the worlds; keep the winning world to use it.",
+    obj(
+      {
+        check: str("The command that fails now and must pass, e.g. npm test or pytest -q"),
+        files: arr(
+          str("A path in /work"),
+          "Files the models may change. Default: the files the output of the check names",
+          { maxItems: 12 },
+        ),
+        seconds: num("Time limit for each run of the check, default 300"),
+      },
+      ["check"],
+    ),
     { destructiveHint: false, openWorldHint: true },
   ],
   incident: [
@@ -388,4 +404,5 @@ export const FOUND = {
   flaky: /^FLAKY |The command itself is flaky/m,
   culprit: /enough for the check to pass|must be held back for the check to pass/,
   audit: /^DANGER/m,
+  race: /^Nobody won/m,
 };

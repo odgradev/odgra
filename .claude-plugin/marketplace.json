@@ -8,11 +8,11 @@
     {
       "name": "odgra",
       "description": "A private Linux computer your agent can split, rewind and compare. It checks finished code, finds flaky tests and the update that broke a build, and watches what package installs do.",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "source": {
         "source": "archive",
-        "url": "https://github.com/odgradev/odgra/releases/download/v0.3.0/odgra-plugin-0.3.0.zip",
-        "sha256": "4ceea26d7dc3cdbd6fd1015bd6fb79ff02d2d0bd11bae0461a5654e295016eda"
+        "url": "https://github.com/odgradev/odgra/releases/download/v0.4.0/odgra-plugin-0.4.0.zip",
+        "sha256": "e0a20ee2b51bb1d55adcb8e97e2c88a8e083c675204474b5975bbe90402825d4"
       }
     }
   ]

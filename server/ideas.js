@@ -138,6 +138,9 @@ export const PROVIDERS = [
 export const WORKERS_AI = (e) => e.WORKERS_AI_MODEL || "@cf/openai/gpt-oss-120b";
 // WORKERS_AI_MODEL=off turns it off
 const workersAI = (e) => !!e.AI?.run && WORKERS_AI(e) !== "off";
+// The providers a race asks: every configured one except those marked paid.
+export const racers = (env) =>
+  available(env).filter((id) => !PROVIDERS.find((p) => p.id === id)?.paid);
 export const available = (env) => [
   ...(env.ANTHROPIC_API_KEY ? ["claude"] : []),
   ...PROVIDERS.filter((p) => env[p.key]).map((p) => p.id),
@@ -145,14 +148,16 @@ export const available = (env) => [
 ];
 // Claude first, then every configured fallback in order, until read() gives an answer that usable() accepts.
 // Each fallback gets a second try after a server error or an unusable answer. Throws with status 503 when no key is set.
+// only: ask that one provider and no other, as a model race does.
 export async function chain(
   env,
-  { system, content, schema, read, usable, onText },
+  { system, content, schema, read, usable, onText, only },
   fetcher,
   budget,
 ) {
   const errors = [];
-  if (env.ANTHROPIC_API_KEY) {
+  const may = (id) => !only || only === id;
+  if (env.ANTHROPIC_API_KEY && may("claude")) {
     if (budget && !(await budget.left())) errors.push("claude: daily budget reached");
     else
       try {
@@ -168,7 +173,7 @@ export async function chain(
   }
   fetcher ??= fetch;
   for (const p of PROVIDERS) {
-    if (!env[p.key]) continue;
+    if (!env[p.key] || !may(p.id)) continue;
     if (p.paid && budget && !(await budget.left())) {
       errors.push(`${p.id}: daily budget reached`);
       continue;
@@ -228,7 +233,7 @@ export async function chain(
       }
     }
   }
-  if (workersAI(env)) {
+  if (workersAI(env) && may("workers-ai")) {
     const t = Date.now(),
       model = WORKERS_AI(env);
     for (let i = 0; i < 2; i++)
@@ -466,10 +471,11 @@ export function ciPrompt(q) {
     .filter(Boolean)
     .join("\n\n");
 }
-export const ciFixes = (env, q, fetcher, budget) =>
+export const ciFixes = (env, q, fetcher, budget, only) =>
   chain(
     env,
     {
+      only,
       system: CI,
       content: ciPrompt(q),
       schema: SCHEMA,
