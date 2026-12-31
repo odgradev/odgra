@@ -247,6 +247,16 @@ scripts/   builds the Linux image, the base snapshot, the plugin and the pages
 test/      end-to-end tests
 ```
 
+## Token
+
+`$ODGRA` is on X Layer (chain 196). The only official contract:
+
+```
+0x6fc1c9e7fe9dd870a94b967267c4ec8f4e19c344
+```
+
+[View on Xeno](https://xeno.cash/token/0x6fc1c9e7fe9dd870a94b967267c4ec8f4e19c344). Check the address before you trade. Nothing in this repository needs the token: the code stays MIT licensed and works without it.
+
 ## License
 
 [MIT](LICENSE). Third-party parts and their licenses are listed in [NOTICE.md](NOTICE.md).
