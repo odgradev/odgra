@@ -28,7 +28,7 @@ const frame = ({ path, title, description, body, head = "", script }) => `<!doct
     <meta property="og:url" content="https://odgra.dev${path}" />
     <meta property="og:title" content="${title}" />
     <meta property="og:description" content="${description}" />
-    <meta property="og:image" content="https://odgra.dev/og.png" />
+    <meta property="og:image" content="https://odgra.dev/og.png?v=2" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Odgra: computers that fork. Try every guess, keep one." />
