@@ -357,6 +357,103 @@ h2 {
   letter-spacing: -0.02em;
 }
 
+/* the npm package: a terminal with tabs, chosen by radio buttons because inline scripts are blocked */
+.cli {
+  padding-block: 96px;
+  border-top: 1px solid var(--line);
+}
+.tty {
+  margin-top: 40px;
+  box-shadow: 0 30px 80px -40px rgba(0, 0, 0, 0.9);
+}
+.tty .window-bar {
+  align-items: center;
+  gap: 16px;
+  padding-block: 0;
+}
+.tabs {
+  display: flex;
+  overflow-x: auto;
+}
+.tabs input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.tabs label {
+  padding: 12px 16px;
+  border-bottom: 2px solid transparent;
+  color: var(--soft);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tabs label:hover {
+  color: var(--ink);
+}
+.tabs input:checked + label {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
+}
+.tabs input:focus-visible + label {
+  outline: 1px solid var(--accent);
+  outline-offset: -4px;
+}
+.tty .pane {
+  display: none;
+  margin: 0;
+  padding: 20px 22px 24px;
+  min-height: calc(16 * 1.7em + 44px);
+  font-size: clamp(12px, 1vw, 14px);
+  line-height: 1.7;
+  white-space: pre;
+  overflow: auto;
+}
+.tty:has(#tty-install:checked) [data-pane="install"],
+.tty:has(#tty-flaky:checked) [data-pane="flaky"],
+.tty:has(#tty-audit:checked) [data-pane="audit"],
+.tty:has(#tty-editor:checked) [data-pane="editor"] {
+  display: block;
+}
+.tty .p {
+  color: var(--accent);
+}
+.tty .c {
+  color: var(--ink);
+}
+.tty .o {
+  color: var(--soft);
+}
+.tty .hi {
+  color: var(--ink);
+  font-weight: 700;
+}
+.tty .cursor {
+  display: inline-block;
+  width: 0.6em;
+  height: 1.15em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--accent);
+  animation: blink 1s steps(1) infinite;
+}
+@media (max-width: 860px) {
+  .cli {
+    padding-block: 64px;
+  }
+  .tty .window-bar > span {
+    display: none;
+  }
+  .tty .pane {
+    min-height: 0;
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tty .cursor {
+    animation: none;
+  }
+}
+
 /* install */
 .agents {
   display: grid;

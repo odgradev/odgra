@@ -14,6 +14,8 @@ import { Sentry, issueOf, PICK, testFile, stack } from "./incident.mjs";
 import * as flaky from "./flaky.mjs";
 import { culprit } from "./culprit.mjs";
 import { audit } from "./audit.mjs";
+import * as ci from "./ci.mjs";
+import * as look from "./look.mjs";
 const { diffFiles } = await load("diff.js"),
   S = await load("share.js"),
   arena = await load("arena.js"),
@@ -98,7 +100,7 @@ export class Session {
       if (!path.isAbsolute(p)) throw Error("project must be an absolute path");
       this.shared.root = p;
     }
-    this.shared.root ??= process.env.CLAUDE_PROJECT_DIR || null;
+    this.shared.root ??= process.env.CLAUDE_PROJECT_DIR || process.env.ODGRA_PROJECT || null;
     if (!this.shared.root) throw Error("give the absolute path of the project folder in `project`");
     const r = fs.realpathSync(this.shared.root);
     if (
@@ -723,6 +725,72 @@ export class Session {
     return `${head}\n\nNot reproduced: in world ${n.id}, ${pick.fn} with the recorded arguments ${r.code === 0 ? "runs without error" : "fails differently"}. The crash depends on something else, such as other state, data or the environment.${cut}\n\n${r.out.slice(-1500)}`;
   }
 
+  // ---- a failed GitHub Actions run, replayed in a world ----
+  async ci({ run, repo, seconds, project }) {
+    const root = this.project(project),
+      git = (...a) =>
+        spawnSync("git", ["-C", root, ...a], { encoding: "utf8" }).stdout?.trim() || "";
+    repo ||= repoOf(git("remote", "get-url", "origin"));
+    if (!repo)
+      throw Error("the project has no GitHub remote named origin. Give repo as owner/name");
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw Error("repo must be owner/name");
+    const ref = run === undefined ? null : ci.runOf(run);
+    if (run !== undefined && !ref)
+      throw Error("run must be the number or the link of a workflow run");
+    const t = token();
+    if (!t) throw Error("no GitHub token. Ask the user to set GITHUB_TOKEN or sign in with gh");
+    const gh = new GitHub(t),
+      id = ref?.run || (await gh.failedRun(repo, git("rev-parse", "--abbrev-ref", "HEAD"))).id,
+      { info, jobs } = await gh.failedJobs(repo, id),
+      job = (ref?.job && jobs.find((j) => String(j.id) === ref.job)) || jobs[0];
+    const head = `GitHub Actions run ${info.id} "${info.name}" on ${info.head_branch} (${String(info.head_sha).slice(0, 7)}): ${info.conclusion}. ${info.html_url}`;
+    if (!job)
+      return `${head}\n\nNo job of this run failed${info.status !== "completed" ? "; it is still running" : ""}. Nothing was changed.`;
+    const f = ci.failed(await gh.log(repo, job.id)),
+      step = job.steps?.find((s) => s.conclusion === "failure")?.name,
+      others = jobs.filter((j) => j !== job).map((j) => j.name);
+    let text = `${head}\n\nFailed job: ${job.name}${step ? `, step "${step}"` : ""}${others.length ? `\nAlso failed: ${others.join(", ")}` : ""}`;
+    if (!f)
+      return `${text}\n\nThe log of this job has no step that ran a script. Nothing was changed.`;
+    text += `\n${f.error ? `Error: ${f.error}\n` : ""}\nThe step ran:\n${f.command || f.first}\n\nWhat it printed last on GitHub:\n${f.tail.join("\n") || "(nothing)"}`;
+    if (f.action)
+      return `${text}\n\nThat step is an action (${f.first}), not a script, so it is not replayed here.`;
+    if (!ci.runnable(f.command))
+      return `${text}\n\nThe script uses \${{ }} expressions that GitHub fills in, so it is not replayed as it is. Replace them and run it with run.`;
+    if (!this.big)
+      return `${text}\n\nTo replay it, call machine with kind laptop (or cloud), put . and call ci again: the small machine has no Node, npm or internet.`;
+    const sha = /^[0-9a-f]{40}$/.exec(git("rev-parse", "HEAD"))?.[0],
+      runner = (job.labels || []).find((l) => /windows|macos/i.test(l));
+    // the earlier script steps of the job first, as on GitHub; then the one that failed
+    const prep = f.before.filter((x) => ci.runnable(x.command)),
+      skipped = f.before.length - prep.length,
+      env = "export CI=true GITHUB_ACTIONS=true\n";
+    let broke = null;
+    const { n, r } = await this.step(`replay CI: ${job.name}`, async (w) => {
+      for (const x of prep) {
+        const p = await this.exec(w, env + x.command, seconds || 300);
+        if (p.code !== 0) return (broke = { ...p, step: x.command });
+      }
+      return this.exec(w, env + f.command, seconds || 300);
+    });
+    if (broke)
+      return `${text}\n\nNot replayed: an earlier step already fails in world ${n.id}, unlike on GitHub:\n${broke.step}\n\n${broke.out.trim().split("\n").slice(-20).join("\n")}\n\nFix the setup with run, then ci again.`;
+    const notes = [
+      sha &&
+        info.head_sha !== sha &&
+        `The project is at ${sha.slice(0, 7)}, the run at ${String(info.head_sha).slice(0, 7)}, so the code may differ.`,
+      runner && `The job ran on ${runner}; this machine is Ubuntu.`,
+      prep.length &&
+        `Ran the ${prep.length} earlier script step${prep.length > 1 ? "s" : ""} of the job first.`,
+      skipped &&
+        `Skipped ${skipped} earlier step${skipped > 1 ? "s" : ""} with \${{ }} expressions.`,
+    ].filter(Boolean);
+    const out = r.out.trim().split("\n").slice(-30).join("\n");
+    if (r.code !== 0)
+      return `${text}\n\nReproduced in world ${n.id}: the same script exits with ${r.code}.${notes.length ? " " + notes.join(" ") : ""}\n\n${out}\n\nNext: fork with one fix per try and this script as the check. When a world passes, open it as a pull request with pr.`;
+    return `${text}\n\nNot reproduced: in world ${n.id} the script passes (${r.ms} ms).${notes.length ? " " + notes.join(" ") : ""} The failure depends on something this world lacks, such as an earlier step that installs or builds, a secret, a service or the runner itself. Run the earlier steps with run, then ci again.\n\n${out}`;
+  }
+
   // ---- a web server of a world, shown in the browser ----
   async preview({ world, command, port, stop, share }) {
     if (!this.big)
@@ -774,6 +842,40 @@ export class Session {
       w.kill();
       throw e;
     }
+  }
+  // Screenshots of shown worlds, side by side with how much of each page changed against the first.
+  async look({ worlds, path: page = "/", width = 1280, height = 800 }) {
+    const shown = [...(this.previews?.keys() || [])];
+    if (!shown.length)
+      throw Error("no world is shown. Start the web server of each world with preview first");
+    worlds = worlds?.length ? worlds : shown;
+    for (const w of worlds)
+      if (!shown.includes(w)) throw Error(`world ${w} is not shown. Shown: ${shown.join(", ")}`);
+    if (!/^\/[\w\-./~%?=&]*$/.test(page))
+      throw Error("path must start with / and be a plain URL path");
+    if (width < 320 || width > 2560 || height < 320 || height > 4000)
+      throw Error("width 320 to 2560, height 320 to 4000");
+    const exe = look.chrome();
+    if (!exe) throw Error("no Chrome or Edge found on this computer. Set ODGRA_CHROME to its path");
+    const shots = [];
+    for (const w of worlds) {
+      const u = new URL(page, this.router.local);
+      u.searchParams.set("odgra_world", w);
+      shots.push({ w, png: await look.shot(exe, u.href, { width, height }) });
+    }
+    const lines = shots.map((x, i) => {
+      if (!i) return `World ${x.w}: ${page} at ${width}x${height}, the reference.`;
+      const d = look.differ(shots[0].png, x.png);
+      return `World ${x.w}: ${d === 0 ? "looks exactly the same" : `differs in ${(d * 100).toFixed(1)}% of the page`}.`;
+    });
+    return {
+      text: `${lines.join("\n")}\nThe screenshots follow in the same order. Taken by ${path.basename(exe)} on this computer; nothing was uploaded.`,
+      images: shots.map((x) => ({
+        world: x.w,
+        data: x.png.toString("base64"),
+        mimeType: "image/png",
+      })),
+    };
   }
   async closePreviews() {
     for (const p of this.previews?.values() || []) p.w.kill();

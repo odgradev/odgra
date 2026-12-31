@@ -348,11 +348,124 @@ full disk   46 → 0 bytes
               install, and writes the report to the job summary.
             </p>
           </li>
+          <li>
+            <span class="num">[007]</span>
+            <h3>a red ci run, replayed</h3>
+            <p>
+              The failed GitHub Actions job is read back, its earlier steps run, and the failing
+              script runs again in a copy. The fixes fork from there.
+            </p>
+          </li>
+          <li>
+            <span class="num">[008]</span>
+            <h3>see the page</h3>
+            <p>
+              Each fix serves its site in its own copy. Screenshots say how much of the page changed
+              before anything is kept.
+            </p>
+          </li>
+          <li>
+            <span class="num">[009]</span>
+            <h3>licenses</h3>
+            <p>
+              What an install or an upgrade brings in is checked on ClearlyDefined. Copyleft and
+              unknown licenses are pointed out.
+            </p>
+          </li>
         </ol>
         <p class="langs">
           npm · pip · cargo · go modules · bundler · composer — pytest · unittest · node:test · jest
           · vitest · go test · cargo test · rspec · minitest · phpunit
         </p>
+      </section>
+
+      <section class="cli" id="cli">
+        <div class="split-head">
+          <div>
+            <p class="eyebrow">//in your terminal, in any editor</p>
+            <h2>one package,<br />every editor</h2>
+          </div>
+          <p>
+            The same machine on npm: an MCP server for Cursor, VS Code, Windsurf and Claude Desktop,
+            and a command line for one task on the project in the current folder. Your files are
+            never changed.
+          </p>
+        </div>
+        <div class="window tty">
+          <div class="window-bar">
+            <div class="tabs" role="tablist" aria-label="Examples">
+              <input type="radio" name="tty" id="tty-install" checked /><label for="tty-install"
+                >install</label
+              >
+              <input type="radio" name="tty" id="tty-flaky" /><label for="tty-flaky">flaky</label>
+              <input type="radio" name="tty" id="tty-audit" /><label for="tty-audit">audit</label>
+              <input type="radio" name="tty" id="tty-editor" /><label for="tty-editor"
+                >editor</label
+              >
+            </div>
+            <span>odgra 0.2.0, real output</span>
+          </div>
+          <pre
+            class="code pane"
+            data-pane="install"
+            tabindex="0"
+          ><code><span class="p">$</span> <span class="c">npm install -g @odgra/odgra</span>
+<span class="p">$</span> <span class="c">odgra help</span>
+<span class="hi">odgra: computers that fork</span>
+
+<span class="o">  odgra mcp                       start the MCP server, for Cursor, VS Code, Claude Desktop and other editors</span>
+<span class="o">  odgra flaky "npm test"          run the tests many times at once and name the tests that pass only sometimes</span>
+<span class="o">  odgra culprit "npm test"        find the dependency update that broke the project (--before &lt;git revision&gt;)</span>
+<span class="o">  odgra audit [package ...]       install packages in a throwaway copy and report what the install touched</span>
+<span class="o">  odgra upgrade ["npm test"]      fix vulnerable and outdated packages, judged by your own tests</span>
+<span class="o">  odgra runtime ["npm test"]      try the project on newer Node or Python versions</span>
+<span class="o">  odgra ci [run link]             replay the latest failed GitHub Actions run of this branch in a world</span>
+<span class="o">  odgra run "uname -a"            run one command in the small emulated Linux machine</span>
+<span class="o">  odgra machine install|remove|status   set up the full-speed laptop machine (Windows with WSL 2, or Linux as root)</span>
+
+<span class="o">Options are the tool arguments: --runs 16, --seconds 300, --folder app, --packages a,b, --machine laptop|cloud|small.</span>
+<span class="o">Project commands copy the current folder into a private world first; your files are never changed.</span>
+<span class="o">Reference: https://odgra.dev/docs</span><span class="cursor" aria-hidden="true"></span></code></pre>
+          <pre
+            class="code pane"
+            data-pane="flaky"
+            tabindex="0"
+          ><code><span class="p">$</span> <span class="c">npx @odgra/odgra flaky "npm test" --runs 8</span>
+<span class="o">World 1: copied 2 files (0.0 MB) to /work</span>
+<span class="o">Ran `npm test` 8 times in separate copies, each with its own PYTHONHASHSEED and one of UTC, Los Angeles, Kolkata, Kiritimati as time zone.</span>
+
+<span class="hi">FLAKY coin: failed in 2 of 8 runs</span>
+<span class="o">  Failing runs: 1, 4, in no common time zone, so it looks like chance: randomness, ordering of a set or dict, timing or a race.</span>
+<span class="o">  To try it again: PYTHONHASHSEED=1 TZ='UTC0' npm test</span>
+
+<span class="o">Nothing was changed. A fix is done when `flaky` with the same command finds none of these again.</span>
+
+<span class="o">You are still in world 1.</span><span class="cursor" aria-hidden="true"></span></code></pre>
+          <pre
+            class="code pane"
+            data-pane="audit"
+            tabindex="0"
+          ><code><span class="p">$</span> <span class="c">npx @odgra/odgra audit ms@2.1.3 left-pad@1.3.0</span>
+<span class="o">Installed ms@2.1.3 left-pad@1.3.0 (exit 0, 0.8 s) and watched what it did.</span>
+
+<span class="o">Nothing alarming: no planted secret was opened, nothing was written where code runs on its own, and no program that downloads or opens shells ran.</span>
+
+<span class="o">No package has an install script.</span>
+<span class="o">While installing, the packages reached only their registries.</span>
+<span class="hi">Licenses of 2 installed packages (ClearlyDefined): WTFPL 1, MIT 1. All permissive.</span>
+
+<span class="o">Watched in a throwaway copy with 14 fake secrets planted; programs are sampled every few milliseconds, so very short ones can slip by. Your worlds are unchanged.</span><span class="cursor" aria-hidden="true"></span></code></pre>
+          <pre
+            class="code pane"
+            data-pane="editor"
+            tabindex="0"
+          ><code><span class="o">// .cursor/mcp.json, claude_desktop_config.json or the MCP settings of your editor</span>
+<span class="c">{
+  "mcpServers": {
+    "odgra": { "command": "npx", "args": ["-y", "@odgra/odgra", "mcp"] }
+  }
+}</span><span class="cursor" aria-hidden="true"></span></code></pre>
+        </div>
       </section>
 
       <canvas class="field edge" aria-hidden="true"></canvas>
@@ -394,7 +507,8 @@ full disk   46 → 0 bytes
             <code>keep</code>.
           </p>
           <p class="fine">
-            Claude Code, Node 22. For Codex, build it from the
+            Claude Code, Node 22. Other editors start the npm package with the third command. For
+            Codex, build it from the
             <a href="https://github.com/odgradev/odgra#use-it-from-a-coding-agent">source</a>.
           </p>
         </div>
@@ -408,6 +522,10 @@ full disk   46 → 0 bytes
           <div class="cmd">
             <code>$ claude plugin install odgra@odgra</code>
             <button class="copy" data-copy="claude plugin install odgra@odgra">copy</button>
+          </div>
+          <div class="cmd">
+            <code>$ npx -y @odgra/odgra mcp</code>
+            <button class="copy" data-copy="npx -y @odgra/odgra mcp">copy</button>
           </div>
         </div>
       </section>

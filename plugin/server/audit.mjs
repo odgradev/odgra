@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { q, tail } from "./packages.mjs";
 import { wires } from "./upgrade.mjs";
 import { Lookout } from "./lookout.mjs";
+import { summary as licenses } from "./licenses.mjs";
 
 const PROBE = "/tmp/odgra-probe";
 
@@ -181,6 +182,7 @@ export function report(v, o) {
         .map((x) => "  " + x)
         .join("\n")}${v.other.length > 20 ? `\n  and ${v.other.length - 20} more` : ""}`,
     );
+  if (o.licenses) L.push(o.licenses);
   if (o.failed) L.push(`\nThe install itself failed:\n${tail(o.failed, 800)}`);
   L.push(
     `\nWatched in a throwaway copy with ${o.planted} fake secrets planted; programs are sampled every few milliseconds, so very short ones can slip by. Your worlds are unchanged.`,
@@ -202,6 +204,8 @@ export const MANAGERS = {
         ? `mkdir -p ${PROBE} && cd ${PROBE} && echo '{"name":"odgra-probe","private":true}' > package.json && npm install --no-audit --no-fund --no-update-notifier ${pk.map(q).join(" ")}`
         : `cd ${q(home)} && rm -rf node_modules && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund --no-update-notifier; else npm install --no-audit --no-fund --no-update-notifier; fi`,
     skip: (where, H) => [`${H}/.npm`, `${where}/node_modules`],
+    // every package in node_modules, nested ones included, by name and version
+    installed: `node -e ${q(`const fs=require("fs"),p=require("path"),o=new Map();const walk=(d,k)=>{if(k>8)return;let es=[];try{es=fs.readdirSync(d)}catch{return}for(const e of es){if(e.startsWith("."))continue;const f=p.join(d,e);if(e.startsWith("@")){walk(f,k);continue}try{const j=JSON.parse(fs.readFileSync(p.join(f,"package.json"),"utf8"));if(j.name&&j.version)o.set(j.name+"@"+j.version,{name:j.name,version:j.version})}catch{}walk(p.join(f,"node_modules"),k+1)}};walk("node_modules",0);console.log(JSON.stringify([...o.values()]))`)}`,
     quiet: ["package-lock.json", "package.json"],
     scripts: listJs(
       `const fs=require("fs"),p=require("path"),o=[];const walk=d=>{let l;try{l=fs.readdirSync(d)}catch{return}for(const x of l){if(x===".bin")continue;const f=p.join(d,x);if(x.startsWith("@")){walk(f);continue}try{const j=JSON.parse(fs.readFileSync(p.join(f,"package.json"),"utf8"));const s=j.scripts||{};for(const k of ["preinstall","install","postinstall"])if(s[k])o.push(j.name+"@"+j.version+" "+k+": "+s[k].slice(0,160));if(!s.install&&!s.preinstall&&fs.existsSync(p.join(f,"binding.gyp")))o.push(j.name+"@"+j.version+" install: node-gyp rebuild (binding.gyp)")}catch{}walk(p.join(f,"node_modules"))}};walk("node_modules");console.log(JSON.stringify(o))`,
@@ -217,6 +221,7 @@ export const MANAGERS = {
     quiet: [],
     scripts: `python3 -c ${q(`import json\ntry:\n    r = json.load(open("${PROBE}/report.json"))\nexcept Exception:\n    r = {"install": []}\nprint(json.dumps([i["metadata"]["name"] + " " + i["metadata"]["version"] + ": built from source, its setup code ran" for i in r["install"] if not i.get("download_info", {}).get("url", "").endswith(".whl")]))`)}`,
     none: "Every package came as a wheel, so no package code ran while installing.",
+    installed: `python3 -c ${q(`import json\ntry:\n    r = json.load(open("${PROBE}/report.json"))\nexcept Exception:\n    r = {"install": []}\nprint(json.dumps([{"name": i["metadata"]["name"], "version": i["metadata"]["version"]} for i in r["install"]]))`)}`,
   },
   // Building runs build.rs scripts and procedural macros, which is where crates run code of their own.
   cargo: {
@@ -421,10 +426,18 @@ export async function audit(s, { packages, kind, folder = "", seconds }) {
         hostile: wire.alarm,
       },
       v = verdict(o);
-    let list = [];
+    let list = [],
+      have = [];
     try {
       list = JSON.parse(scripts.trim().split("\n").pop());
     } catch {}
+    if (M.installed)
+      try {
+        have = JSON.parse(
+          (await sh(`cd ${q(where)} && ${M.installed}`, 60)).out.trim().split("\n").pop(),
+        );
+      } catch {}
+    const lic = r.code ? "" : await licenses(kind, have);
     return report(v, {
       head: `Installed ${pk ? pk.join(" ") : `the ${kind} packages of ${home}`} (exit ${r.code}, ${(r.ms / 1000).toFixed(1)} s) and watched what it did.`,
       kind,
@@ -434,6 +447,7 @@ export async function audit(s, { packages, kind, folder = "", seconds }) {
       inotify: spy.inotify,
       planted: planted.length,
       failed: r.code ? r.out : null,
+      licenses: lic,
     });
   });
 }

@@ -6,16 +6,12 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { FOUND } from "../plugin/server/tools.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url)),
   env = process.env,
   get = (k) => (env["ODGRA_" + k] || "").trim();
 
-const FOUND = {
-  flaky: /^FLAKY |The command itself is flaky/m,
-  culprit: /enough for the check to pass|must be held back for the check to pass/,
-  audit: /^DANGER/m,
-};
 const TITLE = {
   flaky: "Flaky tests",
   culprit: "Which dependency update broke it",

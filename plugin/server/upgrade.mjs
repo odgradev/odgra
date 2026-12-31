@@ -2,6 +2,7 @@
 import { Advisories, order, line, each } from "./advisories.mjs";
 import { npm, pip, q, SAFE, tail, bench, judge, Road, preview, malware } from "./packages.mjs";
 import { Lookout } from "./lookout.mjs";
+import { changes as licenseChanges } from "./licenses.mjs";
 
 // ---- what the security world knows beyond OSV.dev ----
 // Socket.dev reads the code of each version. Known malware in OSV.dev stops an upgrade already; this also
@@ -508,6 +509,14 @@ export async function upgrade(s, { check, folder = "", kind, packages, seconds }
         ? await origins(L, kind, fresh)
         : { lines: [], alarm: [], sources: [], failed: [] };
   const wire = await wires(L, kind, [talked, win.talked]);
+  // a new version under another license, from ClearlyDefined
+  const lic =
+    left() > 15
+      ? await licenseChanges(
+          kind,
+          moved.map((p) => ({ name: p.name, from: before.get(p.at), to: p.version })),
+        )
+      : [];
   const lines = [
     ...supply.alarm.map((x) => `DANGER: ${x}`),
     ...wire.alarm.map((x) => `DANGER: ${x}`),
@@ -527,6 +536,7 @@ export async function upgrade(s, { check, folder = "", kind, packages, seconds }
         ? "The check does use every upgraded package: it fails when one is deleted."
         : "",
     wire.line,
+    ...lic,
     supply.lines.length
       ? `Where the new versions come from (${supply.sources.join(", ")}${supply.failed.length ? `; not answering: ${supply.failed.join(", ")}` : ""}):\n${supply.lines.join("\n")}`
       : "",

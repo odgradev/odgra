@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/odgradev/odgra/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/odgradev/odgra?style=flat-square&label=release&labelColor=171718&color=c9ccd1"></a>
+  <a href="https://www.npmjs.com/package/@odgra/odgra"><img alt="npm" src="https://img.shields.io/npm/v/@odgra/odgra?style=flat-square&label=npm&labelColor=171718&color=c9ccd1"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-c9ccd1?style=flat-square&labelColor=171718"></a>
   <img alt="Node 22 or newer" src="https://img.shields.io/badge/node-%E2%89%A522-c9ccd1?style=flat-square&labelColor=171718">
   <a href="#use-it-from-a-coding-agent"><img alt="Claude Code and Codex plugin" src="https://img.shields.io/badge/plugin-Claude%20Code%20%C2%B7%20Codex-c9ccd1?style=flat-square&labelColor=171718"></a>
@@ -123,7 +124,7 @@ npm run setup   # downloads Alpine packages, boots Linux once, saves the snapsho
 npm run dev     # http://localhost:8787
 ```
 
-The computer and undo work without any key. Repairs and rival versions come from a model: copy `.dev.vars.example` to `.dev.vars` and add at least one key. Claude is asked first; Mistral (Codestral), Gemini, Cerebras, OpenRouter, NVIDIA and Groq follow in that order when it is missing, refuses or gives no usable answer. The keys for the security sources are optional too; `/api/health` lists the sources that will answer.
+The computer and undo work without any key. Repairs and rival versions come from a model: copy `.dev.vars.example` to `.dev.vars` and add at least one key. Claude is asked first; Mistral (Codestral), Gemini, Cerebras, OpenRouter, NVIDIA and Groq follow in that order when it is missing, refuses or gives no usable answer, and last Workers AI through the `AI` binding of the worker, which needs no key (`WORKERS_AI_MODEL` picks another model, `off` turns it off). The keys for the security sources are optional too; `/api/health` lists the sources that will answer.
 
 ## Use it from a coding agent
 
@@ -148,7 +149,7 @@ codex plugin add odgra@odgra
 
 For whole projects, add the laptop machine (Windows with WSL 2, about 6 GB of disk): `npm run machine`. On a Linux computer that may be changed as root, such as a CI runner, `ODGRA_HOST_ROOT=1 npm run machine` sets it up on the computer itself. Remove it with `node laptop/machine.mjs remove`.
 
-The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `flaky`, `culprit`, `audit`, `upgrade`, `runtime`, `pr`, `preview`, `incident`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` and the security lookups use the server in `ODGRA_URL`, `https://odgra.dev` by default; point it at `http://localhost:8787` to use your own.
+The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `keep`, `check`, `storm`, `blame`, `flaky`, `culprit`, `audit`, `upgrade`, `runtime`, `pr`, `preview`, `look`, `ci`, `incident`, `share` and `unshare`. The project is written to only by `keep`, which refuses to overwrite a file that changed in the meantime and never touches `.env` or key files. `share` and the security lookups use the server in `ODGRA_URL`, `https://odgra.dev` by default; point it at `http://localhost:8787` to use your own.
 
 **Worlds in the cloud.** [`cloud-engine.mjs`](plugin/server/cloud-engine.mjs) gives the same interface as the laptop machine on [Modal](https://modal.com): a world is a sandbox, saving is a snapshot of its disk, and a fork is a new sandbox from that snapshot, in about 0.3 s. `preview` shows the web server of a world: on the laptop machine through a relay of the keeper that connects from inside the world's network, behind one local address that picks the world with `?odgra_world=N`, optionally public through ngrok; on Modal through its own tunnels. Modal and ngrok are optional packages, installed once into `~/.odgra/extras`.
 
@@ -161,6 +162,32 @@ The agent gets `machine`, `put`, `run`, `fork`, `rewind`, `compare`, `merge`, `k
 `audit` installs packages (npm, pip, Cargo, Go modules, Bundler or Composer) in a throwaway copy and watches what the install does, and lists where package code runs on purpose: install scripts, `build.rs` and procedural macros, native extensions, Composer plugins. Fake secrets are planted first, fresh for each run: SSH, AWS, gcloud, Docker and Kubernetes keys, git and PyPI tokens, wallets, a browser's saved logins and a `.env`. A watcher inside the copy uses inotify to see which of them are opened and samples `/proc` for the programs that run; afterwards the disk is searched for files written outside the project, and the keeper's connection table gives the hosts, which are checked against threat feeds. Opening a planted secret, writing a shell startup file, cron entry or PATH folder, or running a downloader or a shell from an install script is reported as DANGER.
 
 `incident` turns a Sentry crash into a test. It reads the latest event of the issue, finds the innermost function of the project in its stack by reading the Python files without importing them, and writes `test_sentry_<id>.py`, which calls that function with the values Sentry recorded for its parameters. When the test fails with the same exception in a world, the fix is done once it passes. Python only for now.
+
+`ci` replays a failed GitHub Actions run. It takes the latest failed run of the current branch, or the one given, reads the log of the failed job through the GitHub API, finds the step that failed and the script it ran, and runs the earlier script steps of the job and then that script in a new world, with `CI=true`. When it fails the same way, the fixes can be forked with that script as the check and the winner opened with `pr`. Steps that use `${{ }}` expressions or actions are reported, not replayed.
+
+`look` takes screenshots of the worlds shown with `preview`, with the Chrome or Edge already on the computer, and says how much of each page differs from the first world, so a fix that breaks the layout shows up before it is kept. PNG files are read with `node:zlib`, without packages.
+
+Licenses come from [ClearlyDefined](https://clearlydefined.io), which reads the declared license and the license files of each release. `audit` lists the licenses of the npm and pip packages it installed and points out copyleft, source-available and unknown ones; `upgrade` says when a new version comes under another license than the one it replaces.
+
+## In other editors and the terminal
+
+The package `@odgra/odgra` on npm holds the same server, engine and Linux image. Any editor that speaks MCP can start it:
+
+```json
+{ "mcpServers": { "odgra": { "command": "npx", "args": ["-y", "@odgra/odgra", "mcp"] } } }
+```
+
+The agent passes the project folder in `project` the first time, or `ODGRA_PROJECT` sets it. The same package is a command line for one task on the project in the current folder, which it copies into a world first:
+
+```sh
+npx @odgra/odgra flaky "npm test" --runs 16
+npx @odgra/odgra culprit "npm test"
+npx @odgra/odgra audit left-pad@1.3.0
+npx @odgra/odgra ci                # the latest failed run of this branch
+npx @odgra/odgra machine install   # the laptop machine
+```
+
+`npm install -g @odgra/odgra` puts `odgra` on the PATH, so `odgra flaky "npm test"` works the same way. Options are the arguments of the tool of the same name, read from the schemas in [`tools.mjs`](plugin/server/tools.mjs). `flaky`, `culprit` and `audit` exit with 1 when they find something. `npm run plugin` builds the package in `build/npm`.
 
 ## In GitHub Actions
 
@@ -191,6 +218,8 @@ node test/flaky.mjs   # flaky unittest, pytest and node tests, the last two on t
 node test/ecosystems.mjs # flaky, culprit and audit in Rust, Go, Ruby and PHP, needs the laptop machine
 node test/audit.mjs   # a home-made package that steals, beside clean npm and pip packages, needs the laptop machine
 node test/culprit.mjs # chalk 5 and packaging 24 found among harmless updates, needs the laptop machine
+node test/ci.mjs      # a failed CI job, with GitHub answered by a stand-in, replayed on the laptop machine
+node test/look.mjs    # screenshots of three previews, one with a broken layout, needs Chrome or Edge
 node test/incident.mjs # a crash sent to a Sentry sandbox project and replayed, needs SENTRY_DSN and SENTRY_AUTH_TOKEN
 ```
 

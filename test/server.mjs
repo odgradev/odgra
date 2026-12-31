@@ -24,6 +24,8 @@ const srv = spawn(
     "results/e2e-state",
     "--var",
     "RUNS_PER_IP_DAY:6",
+    "--var",
+    "WORKERS_AI_MODEL:off",
     "--show-interactive-dev-session=false",
     "--env-file",
     "results/empty.env",
@@ -73,7 +75,7 @@ try {
       ).json();
     report(
       "intel without keys",
-      h.intel.join() === "cisa-kev,deps.dev,scorecard,registry" &&
+      h.intel.join() === "cisa-kev,deps.dev,scorecard,registry,osv,epss" &&
         v.cves["CVE-2021-44228"].kev?.ransomware === true &&
         p.packages["vite@7.1.0"].provenance === true &&
         p.packages["vite@7.1.0"].scorecard?.score > 0,

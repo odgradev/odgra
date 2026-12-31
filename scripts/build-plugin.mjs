@@ -103,6 +103,41 @@ for (const f of ["base.json", `base-${base.id}.json`, ...base.parts, ...EMULATOR
   copy("public/vm/" + f, "engine-root/vm/" + f);
 console.log("plugin ready in", OUT, "with VM", base.id);
 
+// The npm package: the same server, engine and machine, with the command line as its bin.
+// Published by hand from build/npm.
+const NPM = "build/npm/";
+fs.rmSync(NPM, { recursive: true, force: true });
+for (const d of ["server", "engine-root", "laptop", "skills"])
+  fs.cpSync(PLUGIN + d, NPM + d, { recursive: true });
+fs.copyFileSync("LICENSE", NPM + "LICENSE");
+fs.copyFileSync("NOTICE.md", NPM + "NOTICE.md");
+fs.copyFileSync("plugin/NPM.md", NPM + "README.md");
+json(NPM + "package.json", {
+  name: "@odgra/odgra",
+  version,
+  description:
+    "Computers that fork: a private Linux computer your coding agent can split, rewind and compare. MCP server and command line.",
+  keywords: [
+    "mcp",
+    "mcp-server",
+    "sandbox",
+    "coding-agent",
+    "linux",
+    "fork",
+    "flaky-tests",
+    "supply-chain",
+  ],
+  homepage: "https://odgra.dev",
+  repository: { type: "git", url: "git+https://github.com/odgradev/odgra.git" },
+  bugs: "https://github.com/odgradev/odgra/issues",
+  license: "MIT",
+  type: "module",
+  bin: { odgra: "server/cli.mjs" },
+  publishConfig: { access: "public" },
+  engines: { node: ">=22" },
+});
+console.log("npm package ready in", NPM);
+
 // With --release: zip the plugin for a GitHub release, and point the marketplace at the
 // repository root to it, so `claude plugin marketplace add odgradev/odgra` installs it.
 if (process.argv.includes("--release")) {

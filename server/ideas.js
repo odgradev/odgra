@@ -133,9 +133,15 @@ export const PROVIDERS = [
     model: (e) => e.GROQ_MODEL || "openai/gpt-oss-120b",
   },
 ];
+// Last of all: Workers AI, through the AI binding of the worker, so it needs no key of its own.
+// gpt-oss-120b answers within seconds and is offered on the Workers Free plan.
+export const WORKERS_AI = (e) => e.WORKERS_AI_MODEL || "@cf/openai/gpt-oss-120b";
+// WORKERS_AI_MODEL=off turns it off
+const workersAI = (e) => !!e.AI?.run && WORKERS_AI(e) !== "off";
 export const available = (env) => [
   ...(env.ANTHROPIC_API_KEY ? ["claude"] : []),
   ...PROVIDERS.filter((p) => env[p.key]).map((p) => p.id),
+  ...(workersAI(env) ? ["workers-ai"] : []),
 ];
 // Claude first, then every configured fallback in order, until read() gives an answer that usable() accepts.
 // Each fallback gets a second try after a server error or an unusable answer. Throws with status 503 when no key is set.
@@ -221,6 +227,53 @@ export async function chain(
         if (slow) break;
       }
     }
+  }
+  if (workersAI(env)) {
+    const t = Date.now(),
+      model = WORKERS_AI(env);
+    for (let i = 0; i < 2; i++)
+      try {
+        const j = await Promise.race([
+          env.AI.run(model, {
+            max_tokens: 16000,
+            temperature: i ? 0.9 : 0.6,
+            messages: [
+              {
+                role: "system",
+                content: `${system}\nThe JSON must match this JSON Schema: ${JSON.stringify(schema)}`,
+              },
+              { role: "user", content },
+            ],
+          }),
+          new Promise((_, no) =>
+            setTimeout(() => no(Object.assign(Error("timeout"), { name: "TimeoutError" })), 90000),
+          ),
+        ]);
+        // older models answer { response }, newer ones in the OpenAI shape
+        let text = j?.response ?? j?.choices?.[0]?.message?.content ?? "";
+        if (typeof text !== "string") text = JSON.stringify(text);
+        let o;
+        try {
+          o = read(text);
+        } catch {}
+        if (!o || !usable(o)) {
+          errors.push("workers-ai: no usable answer");
+          continue;
+        }
+        return {
+          ...o,
+          provider: "workers-ai",
+          model,
+          ms: Date.now() - t,
+          tokens: j?.usage?.total_tokens ?? null,
+          usd: 0,
+        };
+      } catch (e) {
+        errors.push(
+          `workers-ai: ${e.name === "TimeoutError" ? "timeout" : (e.message || "failed").slice(0, 80)}`,
+        );
+        if (e.name === "TimeoutError") break;
+      }
   }
   throw Object.assign(Error(errors.join(", ") || "no AI key configured"), {
     status: errors.length ? 502 : 503,

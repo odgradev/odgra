@@ -64,6 +64,40 @@ export class GitHub {
       );
     return o;
   }
+  // The latest failed run of a branch, or of the repository when the branch has none.
+  async failedRun(repo, branch) {
+    const R = `/repos/${repo}/actions/runs?status=failure&per_page=1`;
+    const runs = branch
+      ? (await this.api("GET", `${R}&branch=${encodeURIComponent(branch)}`)).workflow_runs
+      : [];
+    const run = runs?.[0] || (await this.api("GET", R)).workflow_runs?.[0];
+    if (!run) throw Error(`${repo} has no failed GitHub Actions run`);
+    return run;
+  }
+  async failedJobs(repo, run) {
+    const R = `/repos/${repo}/actions/runs/${run}`,
+      [info, jobs] = await Promise.all([
+        this.api("GET", R),
+        this.api("GET", `${R}/jobs?filter=latest&per_page=100`),
+      ]);
+    return { info, jobs: jobs.jobs.filter((j) => j.conclusion === "failure") };
+  }
+  // A job log is plain text behind a redirect; fetch drops the token on the way to the other host.
+  async log(repo, job) {
+    const r = await this.f(`https://api.github.com/repos/${repo}/actions/jobs/${job}/logs`, {
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "odgra",
+      },
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!r.ok)
+      throw Error(
+        `GitHub said ${r.status} to the log of job ${job}${r.status === 410 ? ": logs are deleted after their retention period" : ""}`,
+      );
+    return r.text();
+  }
   // One commit on a new branch from the tip of base, then the pull request.
   async open({ repo, base, branch, title, body, files, draft }) {
     const R = `/repos/${repo}`;

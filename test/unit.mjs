@@ -4,6 +4,14 @@ import { merge3, plan, build, choices } from "../public/engine/merge.js";
 import { blame } from "../public/engine/blame.js";
 import { mutants, suspects } from "../public/engine/mutate.js";
 import { lines } from "../public/engine/diff.js";
+import { parse as cli } from "../plugin/server/cli.mjs";
+import {
+  kind as licenseKind,
+  coord,
+  changes as licenseChanges,
+  summary as licenseSummary,
+} from "../plugin/server/licenses.mjs";
+import { failed as ciFailed, runOf } from "../plugin/server/ci.mjs";
 import assert from "node:assert/strict";
 const F = { "a.py": "def f(x):\n    return x + 1\n" },
   P = (e) => JSON.stringify({ proposals: e }),
@@ -1584,5 +1592,113 @@ for (let n = 2; n < 20; n++)
   assert.equal(JSON.parse(pm["composer.lock"]).packages[0].version, "2.9.3");
   assert.equal(JSON.parse(pm["composer.lock"])["content-hash"], "b");
   assert.ok(pm["composer.lock"].startsWith('{\n    "content-hash"'));
+}
+// the command line maps words and options onto the tool schemas
+{
+  assert.deepEqual(cli("flaky", ["npm", "test", "--runs", "16"]), {
+    args: { command: "npm test", runs: 16 },
+    machine: "laptop",
+  });
+  assert.deepEqual(cli("audit", ["left-pad@1.3.0", "--packages=chalk,ms", "--machine", "cloud"]), {
+    args: { packages: ["chalk", "ms", "left-pad@1.3.0"] },
+    machine: "cloud",
+  });
+  assert.deepEqual(cli("run", ["ls"]).machine, "small");
+  assert.throws(() => cli("flaky", []), /flaky needs a command/);
+  assert.throws(() => cli("flaky", ["x", "--runs", "many"]), /whole number/);
+  assert.throws(() => cli("culprit", ["x", "--nope", "1"]), /not an option/);
+  assert.throws(() => cli("run", ["x", "--machine", "big"]), /--machine must be/);
+}
+// licenses: expressions, coordinates and the lines audit and upgrade print
+{
+  assert.equal(licenseKind("MIT OR GPL-3.0-only"), "permissive");
+  assert.equal(licenseKind("(MIT AND GPL-3.0)"), "copyleft");
+  assert.equal(licenseKind("AGPL-3.0-only"), "network copyleft");
+  assert.equal(licenseKind("BUSL-1.1"), "source-available");
+  assert.equal(licenseKind("LGPL-2.1-or-later"), "weak copyleft");
+  assert.equal(licenseKind("NOASSERTION"), "unknown");
+  assert.equal(coord("npm", "@babel/core", "7.26.0"), "npm/npmjs/@babel/core/7.26.0");
+  assert.equal(coord("pip", "Typing_Extensions", "4.12.2"), "pypi/pypi/-/typing-extensions/4.12.2");
+  const L = {
+      "npm/npmjs/-/redis/4.0.0": "BSD-3-Clause",
+      "npm/npmjs/-/redis/5.0.0": "AGPL-3.0-only",
+      "npm/npmjs/-/ms/2.1.3": "MIT",
+    },
+    fake = async (u, o) =>
+      new Response(
+        JSON.stringify(
+          Object.fromEntries(JSON.parse(o.body).map((c) => [c, { licensed: { declared: L[c] } }])),
+        ),
+      ),
+    moved = await licenseChanges(
+      "npm",
+      [
+        { name: "redis", from: "4.0.0", to: "5.0.0" },
+        { name: "ms", from: "2.1.3", to: "2.1.3" },
+      ],
+      fake,
+    );
+  assert.deepEqual(moved, [
+    "LICENSE: redis 5.0.0 is AGPL-3.0-only (network copyleft), 4.0.0 was BSD-3-Clause",
+  ]);
+  const sum = await licenseSummary(
+    "npm",
+    [
+      { name: "redis", version: "5.0.0" },
+      { name: "ms", version: "2.1.3" },
+    ],
+    fake,
+  );
+  assert.match(sum, /Licenses of 2 installed packages/);
+  assert.match(sum, /LICENSE: redis@5.0.0 is AGPL-3.0-only \(network copyleft\)/);
+  assert.equal(
+    await licenseSummary(
+      "npm",
+      [{ name: "ms", version: "2.1.3" }],
+      async () => new Response("", { status: 503 }),
+    ),
+    "Licenses: not looked up (ClearlyDefined said 503).",
+  );
+}
+// ci: a job log in the format GitHub writes
+{
+  const T = "2026-12-31T10:00:00.0000000Z ",
+    log = [
+      "##[group]Run actions/checkout@v4",
+      "with:",
+      "##[endgroup]",
+      "##[group]Run npm ci",
+      "\x1b[36;1mnpm ci\x1b[0m",
+      "shell: /usr/bin/bash -e {0}",
+      "##[endgroup]",
+      "added 3 packages",
+      "##[group]Run npm run lint",
+      "\x1b[36;1mnpm run lint\x1b[0m",
+      "\x1b[36;1mnpm test\x1b[0m",
+      "shell: /usr/bin/bash -e {0}",
+      "env:",
+      "  CI: true",
+      "##[endgroup]",
+      "lint ok",
+      "not ok 1 - sums",
+      "##[error]Process completed with exit code 1.",
+      "Post job cleanup.",
+      "Cleaning up orphan processes",
+    ]
+      .map((l) => T + l)
+      .join("\n"),
+    f = ciFailed(log);
+  assert.equal(f.command, "npm run lint\nnpm test");
+  assert.equal(f.error, "Process completed with exit code 1.");
+  assert.deepEqual(f.tail, ["lint ok", "not ok 1 - sums"]);
+  assert.deepEqual(
+    f.before.map((x) => x.command),
+    ["npm ci"],
+  );
+  assert.deepEqual(runOf("https://github.com/o/r/actions/runs/123456/job/78"), {
+    run: "123456",
+    job: "78",
+  });
+  assert.equal(runOf("nope"), null);
 }
 console.log("unit: all passed");

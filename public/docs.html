@@ -112,6 +112,8 @@
       <nav class="toc" aria-label="On this page">
         <a href="#start">start</a>
         <a href="#plugin">plugin</a>
+        <a href="#editors">other editors</a>
+        <a href="#cli">command line</a>
         <a href="#machines">machines</a>
         <a href="#tools">tools</a>
         <a href="#example">an example</a>
@@ -122,7 +124,7 @@
       </nav>
       <article>
         <section id="start">
-          <h2>Four ways in</h2>
+          <h2>Five ways in</h2>
           <table>
             <thead>
               <tr>
@@ -145,6 +147,19 @@
                 <td>Plugin</td>
                 <td>Node 22, Claude Code or Codex</td>
                 <td>Giving a coding agent a computer it can split and rewind.</td>
+              </tr>
+              <tr>
+                <td>MCP server</td>
+                <td>Node 22, any editor that speaks MCP</td>
+                <td>The same tools in Cursor, VS Code, Windsurf or Claude Desktop.</td>
+              </tr>
+              <tr>
+                <td>Command line</td>
+                <td>Node 22</td>
+                <td>
+                  One task on the project in a folder: flaky tests, a broken update, a failed CI
+                  run.
+                </td>
               </tr>
               <tr>
                 <td>GitHub Action</td>
@@ -182,6 +197,53 @@ codex plugin add odgra@odgra</pre>
           </p>
         </section>
 
+        <section id="editors">
+          <h2>Other editors</h2>
+          <p>
+            The package <code>@odgra/odgra</code> on npm is the same MCP server. Cursor
+            (<code>.cursor/mcp.json</code>), Windsurf and Claude Desktop use this format:
+          </p>
+          <pre>
+{
+  "mcpServers": {
+    "odgra": { "command": "npx", "args": ["-y", "@odgra/odgra", "mcp"] }
+  }
+}</pre>
+          <p>VS Code (<code>.vscode/mcp.json</code>) calls the list <code>servers</code>:</p>
+          <pre>
+{
+  "servers": {
+    "odgra": { "type": "stdio", "command": "npx", "args": ["-y", "@odgra/odgra", "mcp"] }
+  }
+}</pre>
+          <p>
+            The agent passes the project folder in <code>project</code> the first time, or set
+            <code>ODGRA_PROJECT</code> in <code>env</code>.
+          </p>
+        </section>
+
+        <section id="cli">
+          <h2>Command line</h2>
+          <p>
+            Run inside the project. The folder is copied into a private world first, and your files
+            are never changed. Options are the arguments of the tool of the same name.
+          </p>
+          <pre>
+npx @odgra/odgra flaky "npm test" --runs 16
+npx @odgra/odgra culprit "npm test" --before main
+npx @odgra/odgra audit left-pad@1.3.0
+npx @odgra/odgra upgrade "npm test"
+npx @odgra/odgra runtime "npm test"
+npx @odgra/odgra ci https://github.com/you/app/actions/runs/123
+npx @odgra/odgra run "uname -a"
+npx @odgra/odgra machine install</pre>
+          <p>
+            These use the laptop machine, except <code>run</code>; <code>--machine cloud</code> or
+            <code>--machine small</code> picks another. <code>flaky</code>, <code>culprit</code> and
+            <code>audit</code> exit with 1 when they find something, so they can guard a build.
+          </p>
+        </section>
+
         <section id="machines">
           <h2>Three machines</h2>
           <p>
@@ -209,8 +271,9 @@ codex plugin add odgra@odgra</pre>
                 <td>Ubuntu with internet, git, Node 22, Python 3.14 with pip, a C compiler</td>
                 <td>The whole disk, not running programs</td>
                 <td>
-                  Windows with WSL 2 and about 6 GB of disk: <code>npm run machine</code> from a
-                  clone
+                  Windows with WSL 2 and about 6 GB of disk:
+                  <code>npx @odgra/odgra machine install</code>, or
+                  <code>npm run machine</code> from a clone
                 </td>
               </tr>
               <tr>
@@ -347,6 +410,8 @@ codex plugin add odgra@odgra</pre>
                 <td>
                   Install packages in a throwaway copy with fake secrets planted and report what the
                   install opens, writes, runs and reaches. npm, pip, Cargo, Go, Bundler, Composer.
+                  For npm and pip it also lists the licenses of what was installed (ClearlyDefined)
+                  and points out copyleft, source-available and unknown ones.
                   <div class="args">packages, kind, folder, seconds</div>
                 </td>
               </tr>
@@ -354,7 +419,8 @@ codex plugin add odgra@odgra</pre>
                 <td><code>upgrade</code></td>
                 <td>
                   Find npm or pip packages with known holes, try the fixes in separate worlds, keep
-                  the versions your tests accept.
+                  the versions your tests accept. Says when a new version comes under another
+                  license.
                   <div class="args">check, folder, kind, packages, seconds</div>
                 </td>
               </tr>
@@ -386,6 +452,25 @@ codex plugin add odgra@odgra</pre>
                   Start the web server of a world and give an address.
                   <code>?odgra_world=N</code> switches between worlds on the same address.
                   <div class="args">world, command, port, share, stop</div>
+                </td>
+              </tr>
+              <tr>
+                <td><code>look</code></td>
+                <td>
+                  Screenshot the shown worlds with the Chrome or Edge on this computer and say how
+                  much of each page differs from the first. Returns the pictures; nothing is
+                  uploaded.
+                  <div class="args">worlds, path, width, height</div>
+                </td>
+              </tr>
+              <tr>
+                <td><code>ci</code></td>
+                <td>
+                  Read the latest failed GitHub Actions run of the branch, or the one given, and
+                  replay the failing script in a new world after the earlier script steps of its
+                  job. Then
+                  <code>fork</code> the fixes and open the winner with <code>pr</code>.
+                  <div class="args">run, repo, seconds, project</div>
                 </td>
               </tr>
               <tr>
@@ -476,7 +561,20 @@ codex plugin add odgra@odgra</pre>
               </tr>
               <tr>
                 <td><code>GITHUB_TOKEN</code></td>
-                <td>For <code>pr</code>. Without it, the sign-in of <code>gh</code> is used.</td>
+                <td>
+                  For <code>pr</code> and <code>ci</code>. Without it, the sign-in of
+                  <code>gh</code> is used.
+                </td>
+              </tr>
+              <tr>
+                <td><code>ODGRA_PROJECT</code></td>
+                <td>The project folder, for editors that do not pass it.</td>
+              </tr>
+              <tr>
+                <td><code>ODGRA_CHROME</code></td>
+                <td>
+                  The browser <code>look</code> uses, when Chrome or Edge is not in its usual place.
+                </td>
               </tr>
               <tr>
                 <td><code>SENTRY_AUTH_TOKEN</code></td>

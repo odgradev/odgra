@@ -22,6 +22,8 @@
   ],
   "routes": [{ "pattern": "odgra.dev", "custom_domain": true }],
   "observability": { "enabled": true },
+  // Workers AI, the last fallback model; it needs no key.
+  "ai": { "binding": "AI" },
   "vars": {
     "CLAUDE_MODEL": "claude-opus-5-5",
     "CLAUDE_EFFORT": "medium",

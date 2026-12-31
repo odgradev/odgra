@@ -1,6 +1,6 @@
 ---
 name: odgra
-description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, flaky, culprit, audit, upgrade, runtime, pr, preview, incident, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version, to find flaky tests or the dependency update that broke a project, to see what installing a package does before it runs on the real computer, or to turn a Sentry crash into a failing test.
+description: Try several approaches at once, undo risky commands, and check finished Python code with the Odgra computer (tools put, run, fork, rewind, compare, merge, machine, keep, check, storm, blame, flaky, culprit, audit, upgrade, runtime, pr, preview, look, ci, incident, share). Use when two or more fixes are plausible, before a destructive or uncertain command, after writing Python functions whose correctness matters, to fix vulnerable or outdated npm and pip packages, or to move a project to a newer Node or Python version, to find flaky tests or the dependency update that broke a project, to see what installing a package does before it runs on the real computer, to turn a Sentry crash into a failing test, or when a GitHub Actions run failed.
 ---
 
 # Odgra: a computer that forks
@@ -42,7 +42,7 @@ Call `machine` with `laptop`, `put` with `.`, then `upgrade` with the project's 
 
 ## Web pages
 
-To let the user see a change, call `preview` with the world, the command that starts the server and its port, and give them the address. To compare two versions, preview both and tell them about ?odgra_world=N. Set `share` only when they ask for a link for someone else. Stop previews that are no longer needed.
+To let the user see a change, call `preview` with the world, the command that starts the server and its port, and give them the address. To compare two versions, preview both and tell them about ?odgra_world=N. Set `share` only when they ask for a link for someone else. Stop previews that are no longer needed. To see whether a change breaks the layout, preview the worlds and call `look`: it returns screenshots and how much each page differs from the first world. Show the pictures to the user when a page differs.
 
 If the laptop machine is not installed or this computer is slow, `machine` with `cloud` works the same way on Modal, if the user has an account.
 
@@ -55,6 +55,8 @@ When the project broke after packages were updated, `put` it on the laptop machi
 When a test fails only sometimes, or before trusting a test suite that has failed at random, call `flaky` with the test command. For a test bound to a time zone, fix the code or the test to use an explicit zone; for one that fails together with others only, find the state they share. Call `flaky` again to confirm.
 
 When the user points at a Sentry issue or a crash in production, `put` the project and call `incident` with the link or id (or nothing for the latest one). If it says the crash was reproduced, fix the code in that world until the test it names passes, run the other tests too, and offer to keep the fix together with the test. If no frame matched, use the stack it shows to write the test by hand.
+
+When CI failed on GitHub, choose the laptop machine, `put` the project and call `ci` (with the run link if the user gave one). If it is reproduced, `fork` the plausible fixes with the script it names as the check, then offer `pr` for the world that passes. If it is not reproduced, say what it suspects is missing instead of guessing a fix.
 
 Only when the user asks for one: call `pr` with the world, the files and a short title and body. If it refuses because of a key, remove the key in a new world and use that one. Give the user the link.
 
