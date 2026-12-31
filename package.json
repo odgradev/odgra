@@ -16,7 +16,7 @@
     "plugin": "node scripts/build-plugin.mjs",
     "plugin:release": "node scripts/build-plugin.mjs --release",
     "machine": "node laptop/machine.mjs install",
-    "pages": "node scripts/pages.mjs && prettier --write public/*.html",
+    "pages": "node scripts/pages.mjs && node scripts/demo.mjs && prettier --write public/*.html",
     "setup": "npm run image && npm run vm && npm run plugin",
     "dev": "wrangler dev --port 8787",
     "format": "prettier --write .",

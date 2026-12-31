@@ -756,7 +756,7 @@ tr:last-child td {
     white-space: normal;
   }
 }
-@media (max-width: 1200px) {
+@media (max-width: 1400px) {
   .top {
     flex-wrap: nowrap;
     padding-block: 6px;

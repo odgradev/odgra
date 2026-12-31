@@ -46,12 +46,14 @@ const frame = ({ path, title, description, body, head = "", script }) => `<!doct
       </nav>
       <nav class="help" aria-label="Help">
         ${HELP.map(([href, name]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${name}</a>`).join("\n        ")}
+        <a href="https://x.com/odgradev" rel="me">x</a>
       </nav>
       <a class="source" href="https://github.com/odgradev/odgra">source on github</a>
       <details class="menu">
         <summary>menu</summary>
         <nav aria-label="Pages">
           ${[...TOOLS, ...HELP].map(([href, name]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${name.toLowerCase()}</a>`).join("\n          ")}
+          <a href="https://x.com/odgradev" rel="me">x @odgradev</a>
           <a href="https://github.com/odgradev/odgra">source on github</a>
         </nav>
       </details>

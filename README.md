@@ -2,6 +2,38 @@
 <h1 align="center">Odgra</h1>
 <p align="center"><b>Computers that fork.</b><br>A Linux machine in a browser tab, or inside Node, that can be split, rewound and shared as a link.</p>
 
+<p align="center">
+  <a href="https://odgra.dev"><b>odgra.dev</b></a> &nbsp;·&nbsp;
+  <a href="https://odgra.dev/docs">docs</a> &nbsp;·&nbsp;
+  <a href="https://odgra.dev/faq">faq</a> &nbsp;·&nbsp;
+  <a href="https://x.com/odgradev">x @odgradev</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/odgradev/odgra/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/odgradev/odgra?style=flat-square&label=release&labelColor=171718&color=c9ccd1"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-c9ccd1?style=flat-square&labelColor=171718"></a>
+  <img alt="Node 22 or newer" src="https://img.shields.io/badge/node-%E2%89%A522-c9ccd1?style=flat-square&labelColor=171718">
+  <a href="#use-it-from-a-coding-agent"><img alt="Claude Code and Codex plugin" src="https://img.shields.io/badge/plugin-Claude%20Code%20%C2%B7%20Codex-c9ccd1?style=flat-square&labelColor=171718"></a>
+</p>
+
+<p align="center"><img src="public/demo.svg" width="780" alt="A recorded Odgra plugin session: files removed, one step rewound, then the computer split into three worlds and only one passes the check."></p>
+<p align="center"><sub>Recorded from a real run of the plugin. The agent deletes the wrong files, goes back one step, then splits the computer to try three number formats at once.</sub></p>
+
+## Start
+
+In the browser, nothing to install: open [odgra.dev/computer](https://odgra.dev/computer), run a command, press <kbd>Split into 3</kbd>.
+
+In Claude Code:
+
+```sh
+claude plugin marketplace add odgradev/odgra
+claude plugin install odgra@odgra
+```
+
+The agent then gets a private Linux computer it can `run`, `fork`, `rewind` and `compare`, and nothing reaches your project until it calls `keep`.
+
+## The idea
+
 ```python
 from odgra import pick, check
 
@@ -14,8 +46,6 @@ check(abs(total - 3300.25) < 0.001, f"total is {total}")
 ```
 
 `pick()` gives every option its own copy of the running machine: files, processes and memory. A world whose `check()` fails is thrown away together with everything it damaged. The program goes on in the first world that survives, and never learns that the others existed.
-
-Try it at [odgra.dev](https://odgra.dev). Reference for the plugin, the Action and the API: [odgra.dev/docs](https://odgra.dev/docs). Questions: [odgra.dev/faq](https://odgra.dev/faq).
 
 ## What you can do with it
 
