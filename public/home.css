@@ -422,8 +422,8 @@ h2 {
 /* footer */
 .end {
   padding: 72px clamp(16px, 4vw, 48px) 20px;
-  background: var(--accent);
-  color: var(--on-accent);
+  border-top: 1px solid var(--line);
+  background: var(--ground);
 }
 .end-top {
   display: flex;
@@ -449,20 +449,39 @@ h2 {
   text-decoration: none;
 }
 .end nav a:hover {
-  text-decoration: underline;
+  color: var(--accent);
+}
+.end nav a:last-child {
+  color: var(--soft);
 }
 .end .mark {
   height: clamp(200px, 34vw, 480px);
   margin-top: 40px;
 }
+.end .mark {
+  touch-action: pan-y;
+}
 .end-foot {
   display: flex;
   justify-content: space-between;
   margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--soft);
   font: 14px var(--mono);
 }
-.end :focus-visible {
-  outline-color: var(--on-accent);
+@media (max-width: 860px) {
+  .end {
+    padding-top: 56px;
+  }
+  .end nav {
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    column-gap: 16px;
+  }
+  .end nav a:last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 /* a recorded plugin session, typed out again */

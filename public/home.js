@@ -1,6 +1,6 @@
 // The start page: the globe, copy buttons, words that light up on scroll, and pictures in scan lines.
 import { globe } from "/globe.js";
-import { field, steps } from "/scan.js";
+import { field, noise, steps } from "/scan.js";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const canvas = document.getElementById("globe"),
@@ -49,45 +49,98 @@ addEventListener("scroll", onScroll, { passive: true });
 addEventListener("resize", onScroll);
 onScroll();
 
-// The Odgra mark in black lines on silver: the dark world solid, the living one faint.
+// The Odgra mark in lines on the dark footer. The other worlds are dim silver that noise
+// drifts through; the kept piece is bright and breathes. A light sweeps down now and then,
+// a few rows slip sideways for a moment, and lines near the pointer light up.
 async function mark(c) {
   const svg = new XMLSerializer().serializeToString(document.querySelector(".brand svg")),
     img = new Image();
   img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   await img.decode();
   const x = c.getContext("2d");
-  const draw = () => {
-    const d = devicePixelRatio || 1,
-      w = (c.width = Math.round(c.clientWidth * d)),
-      h = (c.height = Math.round(c.clientHeight * d)),
-      size = h,
-      left = Math.round((w - size) / 2),
-      gap = Math.max(5, Math.round(size / 70)),
-      src = new OffscreenCanvas(size, size),
+  let runs = [],
+    w = 0,
+    h = 0,
+    d = 1,
+    size = 0,
+    left = 0,
+    gap = 6,
+    on = false,
+    raf = 0,
+    near = null;
+  const t0 = performance.now();
+  const measure = () => {
+    d = Math.min(2, devicePixelRatio || 1);
+    w = c.width = Math.round(c.clientWidth * d);
+    h = c.height = Math.round(c.clientHeight * d);
+    size = h;
+    left = Math.round((w - size) / 2);
+    gap = Math.max(5, Math.round(size / 70));
+    const src = new OffscreenCanvas(size, size),
       s = src.getContext("2d");
     s.drawImage(img, 0, 0, size, size);
     const px = s.getImageData(0, 0, size, size).data;
-    x.clearRect(0, 0, w, h);
-    x.fillStyle = "#050505";
-    for (let y = 0; y < size; y += gap)
+    runs = [];
+    for (let y = 0, row = 0; y < size; y += gap, row++)
       for (let i = 0; i < size;) {
-        const at = (y * size + i) * 4,
-          kind = px[at + 3] < 128 ? 0 : px[at + 1] > 150 ? 2 : 1;
+        const kind = (at) => (px[at + 3] < 128 ? 0 : px[at + 1] > 150 ? 2 : 1),
+          k = kind((y * size + i) * 4);
         let j = i + 1;
-        while (j < size) {
-          const b = (y * size + j) * 4,
-            k = px[b + 3] < 128 ? 0 : px[b + 1] > 150 ? 2 : 1;
-          if (k !== kind) break;
-          j++;
-        }
-        if (kind) {
-          x.globalAlpha = kind === 1 ? 1 : 0.28;
-          x.fillRect(left + i, y, j - i, Math.ceil(gap * 0.5));
-        }
+        while (j < size && kind((y * size + j) * 4) === k) j++;
+        if (k) runs.push({ y, row, i, j, kept: k === 2 });
         i = j;
       }
   };
-  new ResizeObserver(draw).observe(c);
+  const frame = (now) => {
+    const t = (now - t0) / 1000,
+      sweep = ((t % 7) / 7) * 1.4 - 0.2,
+      breathe = 0.82 + 0.18 * Math.sin(t * 1.6),
+      tall = Math.ceil(gap * 0.5);
+    x.clearRect(0, 0, w, h);
+    for (const r of runs) {
+      const v = r.y / size,
+        mid = (r.i + r.j) / 2 / size,
+        n = noise(mid * 6 + t * 0.35, r.row * 0.18 - t * 0.25),
+        lit = Math.max(0, 1 - Math.abs(v - sweep) * 9);
+      let a = r.kept ? breathe : 0.22 + 0.32 * n;
+      a += lit * (r.kept ? 0.18 : 0.45);
+      if (near) {
+        const dx = (mid * size + left) / w - near.u,
+          dy = v - near.v;
+        a += Math.max(0, 1 - Math.hypot(dx * (w / h), dy) * 3) * 0.5;
+      }
+      // Now and then a row slips sideways, as if two worlds disagreed about it.
+      const slip =
+        noise(r.row * 0.7, Math.floor(t * 3)) > 0.86 ? (noise(r.row, t) - 0.5) * gap * 3 : 0;
+      x.globalAlpha = Math.min(1, a);
+      x.fillStyle = r.kept ? "#f2f2f2" : "#c9ccd1";
+      x.fillRect(left + r.i + slip, r.y, r.j - r.i, tall);
+    }
+    x.globalAlpha = 1;
+    if (on && !still) raf = requestAnimationFrame(frame);
+  };
+  const start = () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(frame);
+  };
+  new ResizeObserver(() => (measure(), start())).observe(c);
+  new IntersectionObserver(([e]) => {
+    on = e.isIntersecting;
+    if (on) start();
+    else cancelAnimationFrame(raf);
+  }).observe(c);
+  if (!still)
+    addEventListener(
+      "pointermove",
+      (e) => {
+        const b = c.getBoundingClientRect();
+        near =
+          e.clientY > b.top && e.clientY < b.bottom
+            ? { u: (e.clientX - b.left) / b.width, v: (e.clientY - b.top) / b.height }
+            : null;
+      },
+      { passive: true },
+    );
 }
 
 // The hero: steps of lines with noise flowing through them, and the living world rising now
