@@ -598,7 +598,7 @@ npx @odgra/odgra machine install</pre>
               The failed step is read from the log, and the model proposes three fixes from the files
               its output names and the files they import. They are tried one after another on a
               draft pull request, judged by the repository's own CI. The first that passes stays for
-              review; if none does, the pull request is closed and its branch deleted. Branches of
+              review; if none does, the pull request is closed, its branch deleted and the original pull request told. Branches of
               forks are left alone.
             </td>
           </tr>

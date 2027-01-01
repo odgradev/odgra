@@ -268,6 +268,7 @@ export class Bot extends DurableObject {
       at: 0,
       provider: got.provider,
       model: got.model,
+      origin: pr,
     };
     const c = await gh.commit(x.sha, fixes[0].files, `Fix CI: ${fixes[0].title}`);
     await gh.api("POST", "{repo}/git/refs", { ref: `refs/heads/${x.branch}`, sha: c });
@@ -288,7 +289,9 @@ export class Bot extends DurableObject {
   }
   body(x, state) {
     const now = x.fixes[x.at],
-      done = x.fixes.slice(0, x.at).map((p, i) => `${i + 1}. ${p.title}: CI failed`);
+      done = x.fixes
+        .slice(0, state === "none" ? x.at + 1 : x.at)
+        .map((p, i) => `${i + 1}. ${p.title}: CI failed`);
     return [
       `**${x.name}** failed in "${x.job}" on ${x.sha.slice(0, 7)} ([run](${x.failed})).`,
       state === "passed"
@@ -348,6 +351,11 @@ export class Bot extends DurableObject {
       await gh
         .api("DELETE", `{repo}/git/refs/heads/${encodeURIComponent(x.branch)}`)
         .catch(() => null);
+      if (x.origin)
+        await gh.comment(
+          x.origin,
+          `Odgra: none of the ${x.fixes.length} fixes tried on #${x.pr} made **${x.name}** pass, so it is closed. The failure needs a person.`,
+        );
       return;
     }
     x.at++;
