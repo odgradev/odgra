@@ -1884,4 +1884,11 @@ for (let n = 2; n < 20; n++)
   assert.match(bad, /found known malware/);
   assert.match(bad, /versions as written in the manifest/);
 }
+// absolute paths of a GitHub runner, and words that only look like files
+assert.deepEqual(
+  named(
+    "at T (/home/runner/work/app/app/test/a.test.js:5:4)\nat Test.run (node:internal/x:1:1)\nimport os.path",
+  ),
+  ["test/a.test.js"],
+);
 console.log("unit: all passed");

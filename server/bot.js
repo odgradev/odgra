@@ -161,7 +161,11 @@ async function readFailure(gh, run) {
   if (!job) return null;
   const f = ci.failed(await gh.log(job.id));
   if (!f || f.action || !ci.runnable(f.command)) return null;
-  const log = f.tail.join("\n"),
+  const log = f.lines
+      .slice(0, (f.upto ?? f.lines.length) + 15)
+      .filter((l) => l.trim())
+      .slice(-150)
+      .join("\n"),
     files = {};
   const read = async (name) => {
     if (name in files || Object.keys(files).length >= 8) return false;
@@ -170,7 +174,7 @@ async function readFailure(gh, run) {
     files[name] = b;
     return true;
   };
-  for (const name of ci.named(`${log}\n${f.command}`)) await read(name);
+  for (const name of ci.named(`${f.lines.join("\n")}\n${f.command}`)) await read(name);
   for (const name of Object.keys(files))
     for (const choices of ci.linked(name, files[name]))
       for (const c of choices) if (c in files || (await read(c))) break;

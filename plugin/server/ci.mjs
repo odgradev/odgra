@@ -78,15 +78,22 @@ export const runnable = (cmd) => !!cmd && !/\$\{\{/.test(cmd);
 // Files of the project an error output points at, most mentioned first: "src/a.ts:12:3",
 // 'File "pkg/m.py", line 4', "at f (/work/lib/x.js:3:9)", "tests/test_x.py::test_y".
 const SKIP = /(^|\/)(node_modules|\.git|dist|build|target|\.venv|venv|site-packages|__pycache__)\//;
+const SOURCE =
+  /\.(m?[jt]sx?|c[jt]s|py|pyi|rb|go|rs|java|kts?|scala|php|cs|fs|c|cc|cpp|h|hpp|swift|dart|ex|exs|erl|clj|lua|r|jl|sh|vue|svelte|astro|json|ya?ml|toml|ini|cfg|xml|html|css|scss|sql|gradle|proto|tf)$/i;
 export function named(text, max = 8) {
   const seen = new Map();
   for (const m of String(text)
     .replace(ANSI, "")
+    // the checkout on a GitHub runner, so its absolute paths read as project paths
+    .replace(/(?:file:\/\/)?(?:\/home\/runner\/work|\/__w)\/[^/\s]+\/[^/\s]+\//g, "")
+    .replace(/[A-Z]:\\a\\[^\\\s]+\\[^\\\s]+\\(\S*)/g, (_, p) => p.replace(/\\/g, "/"))
     .matchAll(
       /(?:^|[\s("'`=])(?:\.\/|\/work\/)?((?:[\w.@+-]+\/)*[\w@+-][\w.@+-]*\.[A-Za-z]{1,6})(?=[:"'),\s]|$)/gm,
     )) {
     const f = m[1];
     if (SKIP.test(f) || /^\d|^https?$/.test(f) || /\.(lock|log|min\.js|map)$/.test(f)) continue;
+    // a bare word.word is a file only with an extension that source files have, not Test.run or os.path
+    if (!f.includes("/") && !SOURCE.test(f)) continue;
     seen.set(f, (seen.get(f) || 0) + 1);
   }
   return [...seen.entries()]
