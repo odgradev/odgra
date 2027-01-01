@@ -4,7 +4,7 @@ import { rivals, signatures } from "./rivals.js";
 import { known } from "./audit.js";
 import * as intel from "../plugin/server/intel.mjs";
 import { guard } from "../plugin/server/guard.mjs";
-import { webhook } from "./bot.js";
+import { readToken, webhook } from "./bot.js";
 export { Bot } from "./bot.js";
 // Intel answers are kept in the edge cache, so the free quotas of the sources last.
 const edge = () => {
@@ -228,7 +228,7 @@ export default {
               k = `guard:${b.kind}:${b.packages.map((x) => `${x.name}@${x.version}<${x.from || ""}`).join(",")}`,
               hit = await c.get(k);
             if (hit) return hit;
-            const g = await guard(b.kind, b.packages, { token: env.GITHUB_TOKEN });
+            const g = await guard(b.kind, b.packages, { token: await readToken(env) });
             if (!Object.keys(g.failed).length) await c.put(k, g, 6 * 3600e3);
             return g;
           };

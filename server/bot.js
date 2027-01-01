@@ -26,7 +26,7 @@ const unb64 = (s) =>
 
 // ---- tokens ----
 // The app signs a short JWT with its private key (PKCS#8, base64 DER) and trades it for a token of one installation.
-export async function appToken(env, installation, f = fetch) {
+async function appJwt(env) {
   const key = await crypto.subtle.importKey(
       "pkcs8",
       Uint8Array.from(atob(env.GITHUB_APP_KEY), (c) => c.charCodeAt(0)),
@@ -35,18 +35,38 @@ export async function appToken(env, installation, f = fetch) {
       ["sign"],
     ),
     now = Math.floor(Date.now() / 1000),
-    data = `${url64(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${url64(JSON.stringify({ iat: now - 60, exp: now + 540, iss: String(env.GITHUB_APP_ID) }))}`,
-    jwt = `${data}.${url64(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc.encode(data)))}`;
-  const r = await f(`${API}/app/installations/${installation}/access_tokens`, {
-    method: "POST",
+    data = `${url64(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${url64(JSON.stringify({ iat: now - 60, exp: now + 540, iss: String(env.GITHUB_APP_ID) }))}`;
+  return `${data}.${url64(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc.encode(data)))}`;
+}
+const asApp = async (env, path, method, f) => {
+  const r = await f(`${API}${path}`, {
+    method,
     headers: {
-      Authorization: `Bearer ${jwt}`,
+      Authorization: `Bearer ${await appJwt(env)}`,
       Accept: "application/vnd.github+json",
       "User-Agent": "odgra-bot",
     },
   });
-  if (!r.ok) throw Error(`installation token: GitHub said ${r.status}`);
-  return (await r.json()).token;
+  if (!r.ok) throw Error(`${path}: GitHub said ${r.status}`);
+  return r.json();
+};
+export const appToken = async (env, installation, f = fetch) =>
+  (await asApp(env, `/app/installations/${installation}/access_tokens`, "POST", f)).token;
+
+// A token for reading public GitHub data (advisories) at the signed-in rate limit: GITHUB_TOKEN when set,
+// otherwise one from any installation of the app, kept for 50 minutes of its hour. None: undefined.
+let reader = { token: undefined, until: 0 };
+export async function readToken(env, f = fetch) {
+  if (env.GITHUB_TOKEN) return env.GITHUB_TOKEN;
+  if (!env.GITHUB_APP_ID || !env.GITHUB_APP_KEY) return undefined;
+  if (Date.now() < reader.until) return reader.token;
+  try {
+    const [one] = await asApp(env, "/app/installations?per_page=1", "GET", f);
+    reader = { token: one && (await appToken(env, one.id, f)), until: Date.now() + 50 * 60e3 };
+  } catch {
+    reader = { token: undefined, until: Date.now() + 5 * 60e3 };
+  }
+  return reader.token;
 }
 
 class Repo {
